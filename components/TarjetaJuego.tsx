@@ -12,6 +12,13 @@ const STATUS_COLOR: Record<string, string> = {
   error: '#ff6b6b',
 };
 
+const STATUS_LABEL: Record<string, string> = {
+  pending: 'Pendiente',
+  resolved: 'Completa',
+  partial: 'Parcial',
+  error: 'Sin datos',
+};
+
 interface TarjetaJuegoProps {
   id: number;
   titulo: string;
@@ -24,6 +31,8 @@ interface TarjetaJuegoProps {
   valorLabel?: string | null;
   /** Client ID de Twitch/IGDB (Ajustes): necesario para cargar imágenes del CDN de IGDB */
   igdbClientId?: string | null;
+  /** Aumenta ligeramente las fuentes de la tarjeta para mejorar la legibilidad */
+  largeText?: boolean;
   onOpen: (id: number) => void;
   onDelete: (id: number) => void;
 }
@@ -38,6 +47,7 @@ export default function TarjetaJuego({
   soloDisco = false,
   valorLabel = null,
   igdbClientId = null,
+  largeText = false,
   onOpen,
   onDelete,
 }: TarjetaJuegoProps) {
@@ -81,10 +91,18 @@ export default function TarjetaJuego({
         </View>
 
         {/* Metadata */}
-        <Text style={styles.titulo} numberOfLines={2}>{titulo}</Text>
-        <Text style={styles.plataforma} numberOfLines={1}>{plataforma}</Text>
+        <Text style={[styles.titulo, largeText && styles.tituloLarge]} numberOfLines={2}>
+          {titulo}
+        </Text>
+        <Text style={[styles.plataforma, largeText && styles.plataformaLarge]} numberOfLines={1}>
+          {plataforma}
+        </Text>
         {valorLabel ? (
-          <Text style={styles.valor} numberOfLines={1} accessibilityLabel={`Valor estimado ${valorLabel}`}>
+          <Text
+            style={[styles.valor, largeText && styles.valorLarge]}
+            numberOfLines={1}
+            accessibilityLabel={`Valor estimado ${valorLabel}`}
+          >
             est. {valorLabel}
           </Text>
         ) : null}
@@ -92,7 +110,9 @@ export default function TarjetaJuego({
         <View style={styles.footer}>
           <View style={styles.statusPill}>
             <View style={[styles.dot, { backgroundColor: STATUS_COLOR[metadataStatus] ?? '#aaa' }]} />
-            <Text style={styles.statusText}>{metadataStatus}</Text>
+            <Text style={[styles.statusText, largeText && styles.statusTextLarge]}>
+              {STATUS_LABEL[metadataStatus] ?? metadataStatus}
+            </Text>
           </View>
           <View style={styles.badges}>
             <Ionicons
@@ -128,8 +148,9 @@ export default function TarjetaJuego({
 const styles = StyleSheet.create({
   wrapper: {
     position: 'relative',
-    width: 145,
-    margin: 8,
+    width: '92%',
+    maxWidth: 180,
+    marginVertical: 8,
   },
   card: {
     width: '100%',
@@ -157,32 +178,42 @@ const styles = StyleSheet.create({
   },
   portadaText: {
     color: '#333333',
-    fontSize: 9,
+    fontSize: 10.5,
     fontWeight: '700',
     letterSpacing: 1,
   },
   titulo: {
     color: theme.colors.textLight,
-    fontSize: 12,
+    fontSize: 13.5,
     fontWeight: '700',
     marginTop: 7,
     marginHorizontal: 8,
-    lineHeight: 16,
+    lineHeight: 18,
+  },
+  tituloLarge: {
+    fontSize: 15,
+    lineHeight: 20,
   },
   plataforma: {
-    color: theme.colors.primary,
-    fontSize: 10,
+    color: '#4da6ff',
+    fontSize: 11.5,
     fontWeight: '600',
     marginHorizontal: 8,
     marginTop: 2,
     marginBottom: 2,
   },
+  plataformaLarge: {
+    fontSize: 13,
+  },
   valor: {
     color: '#9acd32',
-    fontSize: 10,
+    fontSize: 11.5,
     fontWeight: '700',
     marginHorizontal: 8,
     marginBottom: 5,
+  },
+  valorLarge: {
+    fontSize: 13,
   },
   footer: {
     flexDirection: 'row',
@@ -204,9 +235,12 @@ const styles = StyleSheet.create({
   },
   statusText: {
     color: theme.colors.textDim,
-    fontSize: 8,
+    fontSize: 9.5,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+  },
+  statusTextLarge: {
+    fontSize: 10.5,
   },
   badges: {
     flexDirection: 'row',

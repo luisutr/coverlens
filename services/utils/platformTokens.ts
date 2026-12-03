@@ -20,6 +20,28 @@ export function expandPlatformVariants(raw: string): string[] {
   return Array.from(out);
 }
 
+/**
+ * Comparador alfabético insensible a mayúsculas/acentos y con orden numérico natural
+ * (p. ej. "PlayStation", "PlayStation 2", ..., "PlayStation 5"), compatible con Hermes (iOS/Android)
+ * donde `String.prototype.localeCompare` con opciones puede no ordenar o ignorar `sensitivity`.
+ */
+function normalizePlatformSortKey(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+    .replace(/\d+/g, (m) => m.padStart(6, '0'));
+}
+
+export function comparePlatformsAlpha(a: string, b: string): number {
+  const ka = normalizePlatformSortKey(a);
+  const kb = normalizePlatformSortKey(b);
+  if (ka < kb) return -1;
+  if (ka > kb) return 1;
+  return 0;
+}
+
 /** Lista ordenada de plataformas canónicas presentes en el catálogo (para desplegable). */
 export function uniqueCanonicalPlatforms(games: { platform: string }[]): string[] {
   const set = new Set<string>();
@@ -28,7 +50,7 @@ export function uniqueCanonicalPlatforms(games: { platform: string }[]): string[
       set.add(v);
     }
   }
-  return Array.from(set).sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
+  return Array.from(set).sort(comparePlatformsAlpha);
 }
 
 /** Filtro: el juego coincide si alguna de sus plataformas canónicas es `filter`. */

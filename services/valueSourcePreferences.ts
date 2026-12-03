@@ -12,10 +12,10 @@ export type ValueProviderId = 'cholloweb' | 'gameplaystores' | 'pricecharting' |
 export const ALL_VALUE_PROVIDER_IDS: ValueProviderId[] = ['cholloweb', 'gameplaystores', 'pricecharting', 'ebay'];
 
 export const VALUE_PROVIDER_LABELS: Record<ValueProviderId, string> = {
-  cholloweb: 'CoverLens (integrado, valor EUR)',
+  cholloweb: 'CoverLens (incluido)',
   gameplaystores: 'GameplayStores (desactivado)',
-  pricecharting: 'PriceCharting Pro (opcional — guía USD)',
-  ebay: 'eBay (opcional — mediana anuncios activos)',
+  pricecharting: 'PriceCharting Pro',
+  ebay: 'eBay',
 };
 
 export type ValueSourcePreferences = {

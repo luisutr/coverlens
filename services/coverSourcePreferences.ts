@@ -18,11 +18,11 @@ export const ALL_COVER_PROVIDER_IDS: CoverProviderId[] = [
 ];
 
 export const COVER_PROVIDER_LABELS: Record<CoverProviderId, string> = {
-  cholloweb: 'CoverLens (integrado)',
+  cholloweb: 'CoverLens (incluido)',
   gameplaystores: 'GameplayStores (desactivado)',
-  steamgriddb: 'SteamGridDB (opcional — API key)',
-  igdb: 'IGDB (opcional — credenciales Twitch)',
-  screenscraper: 'ScreenScraper (opcional — usuario/contraseña)',
+  steamgriddb: 'SteamGridDB',
+  igdb: 'IGDB (Twitch)',
+  screenscraper: 'ScreenScraper',
 };
 
 export type CoverSourcePreferences = {

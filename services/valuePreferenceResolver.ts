@@ -33,7 +33,7 @@ export async function resolveValueEstimateFromPreferences(
     if (!prefs.enabled[id]) continue;
     switch (id) {
       case 'cholloweb': {
-        const c = await resolveValueFromChollwebVps(t, plat);
+        const c = await resolveValueFromChollwebVps(t, plat, barcode);
         if (c) return { cents: c.cents, currency: c.currency, source: 'cholloweb' };
         break;
       }

@@ -7,10 +7,15 @@ import { resolveFromChollwebVps } from './providers/chollwebVpsProvider';
 import { resolveFromGameplayStoresMetadata } from './providers/gameplayStoresMetadataProvider';
 import { resolveFromIgdb } from './providers/igdbProvider';
 import { resolveFromScreenScraper } from './providers/screenScraperProvider';
-import { finalizeMetadataResult } from './utils/metadataCompleteness';
+import { finalizeMetadataResult, isUnknownPlatform } from './utils/metadataCompleteness';
 import { canonicalizePlatform } from './utils/platformUtils';
 import { MetadataResult, ResolveInput } from './providers/types';
 import type { CoverSourcePreferences } from './coverSourcePreferences';
+
+function platformsMatch(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a?.trim() || !b?.trim() || isUnknownPlatform(a) || isUnknownPlatform(b)) return false;
+  return canonicalizePlatform(a.trim()) === canonicalizePlatform(b.trim());
+}
 
 function headerPatchFromProviderCover(coverUrl: string | null | undefined): Pick<MetadataResult, 'headerImageUrl'> | object {
   const u = coverUrl?.trim() ?? '';
@@ -56,7 +61,15 @@ export async function resolveMetadata(input: ResolveInput): Promise<MetadataResu
     loadMetadataSourcePreferences(),
   ]);
 
-  let working: ResolveInput = { ...input };
+  const lockedPlatform =
+    input.platformHint?.trim() && !isUnknownPlatform(input.platformHint)
+      ? canonicalizePlatform(input.platformHint.trim())
+      : null;
+
+  let working: ResolveInput = {
+    ...input,
+    ...(lockedPlatform ? { platformHint: lockedPlatform } : {}),
+  };
   let merged: MetadataResult | null = null;
   let lastScreenScraperCover: string | null = null;
 
@@ -87,6 +100,24 @@ export async function resolveMetadata(input: ResolveInput): Promise<MetadataResu
       continue;
     }
 
+    // Regla de identidad: si la plataforma de entrada ya era conocida, cualquier capa que
+    // devuelva otra plataforma distinta es un falso positivo (p. ej. edición de otra consola)
+    // y se descarta antes de contaminar la ficha o las siguientes fuentes.
+    if (
+      lockedPlatform &&
+      !isUnknownPlatform(layer.platform) &&
+      !platformsMatch(lockedPlatform, layer.platform)
+    ) {
+      logBarcodeScan('resolve.provider.skip', {
+        provider: id,
+        reason: 'platform_mismatch',
+        expected: lockedPlatform,
+        got: layer.platform,
+        title: layer.title,
+      });
+      continue;
+    }
+
     if (input.barcode?.trim()) {
       logBarcodeScan('resolve.provider.hit', {
         provider: id,
@@ -97,10 +128,13 @@ export async function resolveMetadata(input: ResolveInput): Promise<MetadataResu
     }
 
     merged = mergeMetadataLayers(merged, layer);
+    if (lockedPlatform) {
+      merged = { ...merged, platform: lockedPlatform };
+    }
     working = {
       ...working,
       titleHint: merged.title,
-      platformHint: merged.platform,
+      platformHint: lockedPlatform ?? merged.platform,
     };
   }
 
@@ -110,7 +144,13 @@ export async function resolveMetadata(input: ResolveInput): Promise<MetadataResu
     const fallbackTitle = userTitle || (input.barcode ? `Juego ${input.barcode}` : 'Juego desconocido');
 
     if (fetchCovers && coverPrefs && userTitle) {
-      const { url } = await resolvePreferredCoverWithSource(userTitle, userPlatform, null, coverPrefs);
+      const { url } = await resolvePreferredCoverWithSource(
+        userTitle,
+        userPlatform,
+        null,
+        coverPrefs,
+        input.barcode
+      );
       if (url) {
         return finalizeMetadataResult({
           title: fallbackTitle,
@@ -176,7 +216,8 @@ export async function resolveMetadata(input: ResolveInput): Promise<MetadataResu
       withImages.title,
       withImages.platform,
       withImages.coverUrl,
-      coverPrefs
+      coverPrefs,
+      input.barcode
     );
     withImages = {
       ...withImages,

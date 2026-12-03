@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import React from 'react';
 import {
   ActivityIndicator,
@@ -17,6 +18,12 @@ import {
   View,
 } from 'react-native';
 import { useFirstRunTour } from '../../contexts/FirstRunTourContext';
+import {
+  type CatalogViewMode,
+  getCatalogViewMode,
+  setCatalogViewMode,
+} from '../../services/catalogViewMode';
+import { getLargeTextMode, setLargeTextMode } from '../../services/largeTextMode';
 import { theme } from '../../constants/theme';
 import { VALUE_ESTIMATE_DISCLAIMER_FULL } from '../../constants/valueEstimateDisclaimer';
 import { ATTRIBUTIONS, PRIVACY_POLICY_URL } from '../../constants/thirdPartyAttribution';
@@ -82,20 +89,34 @@ import { runCoverSourcesProbeLogLines } from '../../services/coverSourceProbe';
 import { setOnboardingDone } from '../../services/onboardingState';
 
 const IMPORT_HELP_INVALID_FILE =
-  'CoverLens solo importa:\n\n' +
-  '• JSON generado con «Exportar catálogo» en esta app (copia de seguridad o cambio de móvil).\n\n' +
-  '• CSV creado en Playnite con la extensión «Library Exporter Advanced». En el CSV deben existir las columnas «Nombre» y «Plataformas» (el resto de columnas es opcional; no hace falta exportar todos los campos de Playnite).\n\n' +
-  'No sirve el backup .zip de Playnite ni hojas de cálculo al azar. Si importaste CSV desde Playnite, después usa «Reintentar metadatos» para completar fichas según el orden de fuentes en Catálogo (GameplayStores, IGDB, etc.).';
+  'CoverLens solo puede importar:\n\n' +
+  '• Una copia de seguridad JSON creada con «Guardar copia de seguridad (JSON)».\n\n' +
+  '• Un archivo CSV exportado desde Playnite con la extensión «Library Exporter Advanced» (con al menos las columnas «Nombre» y «Plataformas»).\n\n' +
+  'No sirve el archivo .zip de respaldo de Playnite ni hojas de cálculo genéricas. Si importas desde Playnite, usa después «Completar fichas incompletas» en Mantenimiento.';
 
 // ─── Componentes auxiliares ───────────────────────────────────────────────────
 
-function SectionHeader({ icon, title, subtitle }: { icon: string; title: string; subtitle?: string }) {
+function SectionHeader({
+  icon,
+  title,
+  subtitle,
+  largeText = false,
+}: {
+  icon: string;
+  title: string;
+  subtitle?: string;
+  largeText?: boolean;
+}) {
   return (
     <View style={styles.sectionHeader}>
-      <Ionicons name={icon as any} size={18} color={theme.colors.primary} />
+      <Ionicons name={icon as any} size={20} color={theme.colors.primary} style={{ marginTop: 1 }} />
       <View style={{ flex: 1 }}>
-        <Text style={styles.sectionTitle}>{title}</Text>
-        {subtitle && <Text style={styles.sectionSubtitle}>{subtitle}</Text>}
+        <Text style={[styles.sectionTitle, largeText && { fontSize: 17 }]}>{title}</Text>
+        {subtitle && (
+          <Text style={[styles.sectionSubtitle, largeText && { fontSize: 14, lineHeight: 19 }]}>
+            {subtitle}
+          </Text>
+        )}
       </View>
     </View>
   );
@@ -108,6 +129,7 @@ function ActionRow({
   onPress,
   loading,
   danger,
+  largeText = false,
 }: {
   icon: string;
   label: string;
@@ -115,6 +137,7 @@ function ActionRow({
   onPress: () => void;
   loading?: boolean;
   danger?: boolean;
+  largeText?: boolean;
 }) {
   return (
     <TouchableOpacity
@@ -134,15 +157,27 @@ function ActionRow({
           color={danger ? '#e74c3c' : theme.colors.primary}
           style={{ width: 24 }}
         />
-        <View>
-          <Text style={[styles.actionLabel, danger && styles.actionLabelDanger]}>{label}</Text>
-          {hint && <Text style={styles.actionHint}>{hint}</Text>}
+        <View style={{ flex: 1 }}>
+          <Text
+            style={[
+              styles.actionLabel,
+              danger && styles.actionLabelDanger,
+              largeText && { fontSize: 16 },
+            ]}
+          >
+            {label}
+          </Text>
+          {hint && (
+            <Text style={[styles.actionHint, largeText && { fontSize: 14, lineHeight: 19 }]}>
+              {hint}
+            </Text>
+          )}
         </View>
       </View>
       {loading ? (
         <ActivityIndicator color={theme.colors.primary} size="small" />
       ) : (
-        <Ionicons name="chevron-forward" size={16} color={danger ? '#e74c3c' : theme.colors.textDim} />
+        <Ionicons name="chevron-forward" size={18} color={danger ? '#e74c3c' : theme.colors.textDim} />
       )}
     </TouchableOpacity>
   );
@@ -207,6 +242,8 @@ export default function AjustesScreen() {
   const [importProgress, setImportProgress] = React.useState('');
   const [catalogGuideOpen, setCatalogGuideOpen] = React.useState(false);
   const [apisMetadataOpen, setApisMetadataOpen] = React.useState(false);
+  const [largeText, setLargeText] = React.useState(false);
+  const [viewMode, setViewMode] = React.useState<CatalogViewMode>('grid');
   const [gameCount, setGameCount] = React.useState(0);
   const [coverPrefs, setCoverPrefs] = React.useState<CoverSourcePreferences>(() => ({
     order: [...DEFAULT_COVER_SOURCE_PREFERENCES.order],
@@ -247,16 +284,27 @@ export default function AjustesScreen() {
     loadValueSourcePreferences().then(setValuePrefs).catch(() => {});
   }, []);
 
+  useFocusEffect(
+    React.useCallback(() => {
+      getCatalogViewMode().then(setViewMode).catch(() => {});
+      getLargeTextMode().then(setLargeText).catch(() => {});
+      initDatabase()
+        .then(() => getGames())
+        .then((gs) => setGameCount(gs.length))
+        .catch(() => {});
+    }, [])
+  );
+
   // ── Catálogo ────────────────────────────────────────────────────────────────
 
   const onRetryMetadata = React.useCallback(async () => {
     Alert.alert(
-      'Reintentar metadatos',
-      'Se intentará completar solo datos de texto (género, año, etc.) en juegos no resueltos. No cambia portadas ni cabeceras. ¿Continuar?',
+      'Completar fichas incompletas',
+      'Se buscarán los datos que falten (año, género, sinopsis…) en los juegos pendientes o parciales, sin cambiar tus portadas ni tus títulos guardados. ¿Continuar?',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
-          text: 'Reintentar',
+          text: 'Completar',
           onPress: async () => {
             setRetryRunning(true);
             setRetryProgress('Cargando catálogo...');
@@ -289,11 +337,17 @@ export default function AjustesScreen() {
                   yearHint: game.releaseYear ?? undefined,
                   fetchCovers: false,
                 });
+                if (resolved.status === 'error' || resolved.source === 'local') {
+                  continue;
+                }
                 const upgrade = statusRank[resolved.status] >= statusRank[game.metadataStatus];
 
                 const merged = {
                   title: game.title,
-                  platform: upgrade && !isUnknown(resolved.platform) ? resolved.platform : game.platform,
+                  platform:
+                    isUnknown(game.platform) && upgrade && !isUnknown(resolved.platform)
+                      ? resolved.platform
+                      : game.platform,
                   version: resolved.version ?? game.version,
                   releaseYear: resolved.releaseYear ?? game.releaseYear,
                   genre: resolved.genre ?? game.genre,
@@ -310,7 +364,7 @@ export default function AjustesScreen() {
                   ...merged,
                   metadataStatus: deriveMetadataStatusFromGameFields(merged),
                   metadataSource: upgrade ? resolved.source : game.metadataSource,
-                  lastError: resolved.status === 'error' ? (resolved.error ?? game.lastError) : null,
+                  lastError: null,
                 });
                 enqueueCoverThumbCache(game.id, game.coverUrl ?? null);
               }
@@ -336,8 +390,8 @@ export default function AjustesScreen() {
 
   const onDownloadCoverBatch = React.useCallback(() => {
     Alert.alert(
-      'Descargar portadas en lote',
-      'Para cada juego: si ya tiene URL de carátula, descarga la miniatura; si no, intenta obtenerla con el orden de fuentes que configuraste abajo (igual que «Actualizar portadas» en la ficha). Colecciones grandes tardan. ¿Continuar?',
+      'Guardar carátulas sin conexión',
+      'Se buscarán las carátulas que falten y se guardarán en el teléfono para verlas sin conexión. En colecciones grandes puede tardar unos minutos. ¿Continuar?',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -403,7 +457,7 @@ export default function AjustesScreen() {
                     await new Promise((r) => setTimeout(r, COVER_BATCH_DELAY_MS));
                   }
                 }
-                Alert.alert('Hecho', `Procesados ${targets.length} juego(s) (búsqueda de URL si faltaba + miniatura en disco).`);
+                Alert.alert('Listo', `Se han revisado y guardado las carátulas de ${targets.length} juego(s).`);
               } catch {
                 Alert.alert('Error', 'No se completó la descarga en lote.');
               } finally {
@@ -422,15 +476,15 @@ export default function AjustesScreen() {
     const anyEnabled = prefs.order.some((id) => prefs.enabled[id]);
     if (!anyEnabled) {
       Alert.alert(
-        'Valor',
-        'Activa al menos una fuente en Ajustes → Catálogo → Orden de fuentes (valor en ficha).'
+        'Valoración desactivada',
+        'Activa al menos una fuente en Ajustes → Conexiones avanzadas → Fuentes de valor.'
       );
       return;
     }
 
     Alert.alert(
-      'Actualizar valor en lote',
-      'Se intentará obtener la valoración económica de todos tus juegos usando el orden de fuentes activas. Este proceso puede tardar en colecciones grandes (se hace con pausas para no sobrecargar los servicios). ¿Continuar?',
+      'Actualizar precios estimados',
+      'Se consultará el valor orientativo de tus juegos usando las fuentes activas. En colecciones grandes puede tardar varios minutos. ¿Continuar?',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -495,21 +549,21 @@ export default function AjustesScreen() {
 
   const onCleanDuplicates = React.useCallback(() => {
     Alert.alert(
-      'Limpiar duplicados',
-      '¿Eliminar juegos duplicados por código de barras? Se conservará el primero de cada barcode.',
+      'Eliminar juegos repetidos',
+      '¿Quieres borrar las fichas duplicadas que compartan el mismo código de barras? Se conservará la primera ficha de cada código.',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
-          text: 'Limpiar',
+          text: 'Eliminar repetidos',
           style: 'destructive',
           onPress: () => {
             removeDuplicatedBarcodes()
               .then(() => getGames())
               .then((gs) => {
                 setGameCount(gs.length);
-                Alert.alert('Hecho', 'Duplicados eliminados.');
+                Alert.alert('Listo', 'Juegos repetidos eliminados.');
               })
-              .catch(() => Alert.alert('Error', 'No se pudieron eliminar duplicados.'));
+              .catch(() => Alert.alert('Error', 'No se pudieron eliminar los duplicados.'));
           },
         },
       ]
@@ -895,318 +949,126 @@ export default function AjustesScreen() {
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
+  const appVersion = Constants.expoConfig?.version ?? '1.0.5';
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Pressable onPress={onTitleTap} accessibilityRole="header">
-        <Text style={styles.screenTitle}>Ajustes</Text>
+        <Text style={[styles.screenTitle, largeText && { fontSize: 27 }]}>Ajustes</Text>
       </Pressable>
 
-      {/* ── Sección 1: Catálogo ─────────────────────────────────────────────── */}
+      {/* ── 1. Apariencia y vista ───────────────────────────────────────────── */}
       <View style={styles.section}>
         <SectionHeader
-          icon="library-outline"
-          title="Catálogo"
-          subtitle={`${gameCount} juego${gameCount !== 1 ? 's' : ''} en la colección`}
+          icon="eye-outline"
+          title="Apariencia y vista"
+          subtitle="Legibilidad y diseño del catálogo"
+          largeText={largeText}
         />
         <View style={styles.divider} />
 
-        <View style={styles.coverPrefSection}>
-          <TouchableOpacity 
-            style={styles.collapsibleHeader} 
-            onPress={() => setPortadasOpen(!portadasOpen)}
-            accessibilityRole="button"
-          >
-            <Text style={styles.coverPrefSectionTitle}>Fuentes de Portadas</Text>
-            <Ionicons name={portadasOpen ? "chevron-up" : "chevron-down"} size={20} color={theme.colors.textDim} />
-          </TouchableOpacity>
-          {portadasOpen && (
-            <View>
-              <Text style={styles.coverPrefSectionHint}>
-                Misma cadena que «Actualizar portadas» en la ficha y «Descargar portadas en lote». Arriba se prueba antes;
-                desactiva fuentes que no quieras usar. CoverLens es la fuente integrada — el resto son opcionales.
+        <View style={styles.prefRowBlock}>
+          <View style={styles.largeTextRow}>
+            <View style={{ flex: 1, marginRight: 12 }}>
+              <Text style={[styles.coverPrefLabel, largeText && { fontSize: 15 }]}>
+                Texto grande
               </Text>
-              {coverPrefs.order.filter((id) => id !== 'gameplaystores').map((id, index, arr) => (
-            <View key={id} style={styles.coverPrefRow}>
-              <View style={{ flex: 1, marginRight: 8 }}>
-                <Text style={styles.coverPrefLabel}>{COVER_PROVIDER_LABELS[id]}</Text>
-              </View>
-              <View style={styles.coverPrefControls}>
-                <TouchableOpacity
-                  onPress={() => void persistCoverPrefs(moveCoverProvider(coverPrefs, id, 'up'))}
-                  disabled={index === 0}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Subir ${COVER_PROVIDER_LABELS[id]}`}
-                >
-                  <Ionicons
-                    name="chevron-up"
-                    size={22}
-                    color={index === 0 ? '#333' : theme.colors.primary}
-                  />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => void persistCoverPrefs(moveCoverProvider(coverPrefs, id, 'down'))}
-                  disabled={index === arr.length - 1}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Bajar ${COVER_PROVIDER_LABELS[id]}`}
-                >
-                  <Ionicons
-                    name="chevron-down"
-                    size={22}
-                    color={index === arr.length - 1 ? '#333' : theme.colors.primary}
-                  />
-                </TouchableOpacity>
-                <Switch
-                  value={coverPrefs.enabled[id]}
-                  onValueChange={(v) =>
-                    void persistCoverPrefs({
-                      ...coverPrefs,
-                      enabled: { ...coverPrefs.enabled, [id]: v },
-                    })
-                  }
-                  trackColor={{ false: '#333', true: 'rgba(0,127,255,0.35)' }}
-                  thumbColor={coverPrefs.enabled[id] ? theme.colors.primary : '#888'}
-                  accessibilityLabel={`Fuente ${COVER_PROVIDER_LABELS[id]}`}
-                />
-              </View>
+              <Text style={[styles.largeTextHint, largeText && { fontSize: 14, lineHeight: 19 }]}>
+                Aumenta el tamaño de letra en fichas, filtros y ajustes
+              </Text>
             </View>
-          ))}
-            </View>
-          )}
+            <Switch
+              value={largeText}
+              onValueChange={(v) => {
+                setLargeText(v);
+                void setLargeTextMode(v);
+              }}
+              trackColor={{ false: '#333', true: 'rgba(0,127,255,0.35)' }}
+              thumbColor={largeText ? theme.colors.primary : '#888'}
+              accessibilityLabel="Texto grande"
+            />
+          </View>
         </View>
 
-        <View style={styles.coverPrefSection}>
-          <TouchableOpacity 
-            style={styles.collapsibleHeader} 
-            onPress={() => setMetadatosOpen(!metadatosOpen)}
-            accessibilityRole="button"
-          >
-            <Text style={styles.coverPrefSectionTitle}>Fuentes de Metadatos de Ficha</Text>
-            <Ionicons name={metadatosOpen ? "chevron-up" : "chevron-down"} size={20} color={theme.colors.textDim} />
-          </TouchableOpacity>
-          {metadatosOpen && (
-            <View>
-              <Text style={styles.coverPrefSectionHint}>
-                Escáner, búsqueda manual y «Completar metadatos» prueban cada fuente activa en este orden. Las primeras tienen
-                prioridad si hay conflicto (p. ej. título y plataforma); las siguientes solo rellenan datos que falten.
-                CoverLens es la fuente integrada. IGDB y ScreenScraper son opcionales: actívalos si tienes credenciales.
+        <View style={styles.prefRowBlock}>
+          <Text style={[styles.coverPrefLabel, largeText && { fontSize: 15 }]}>
+            Vista del catálogo
+          </Text>
+          <View style={styles.segmentedRow}>
+            <TouchableOpacity
+              style={[styles.segmentBtn, viewMode === 'grid' && styles.segmentBtnActive]}
+              onPress={() => {
+                setViewMode('grid');
+                void setCatalogViewMode('grid');
+              }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: viewMode === 'grid' }}
+            >
+              <Ionicons
+                name="grid-outline"
+                size={16}
+                color={viewMode === 'grid' ? theme.colors.primary : theme.colors.textDim}
+              />
+              <Text
+                style={[
+                  styles.segmentBtnText,
+                  viewMode === 'grid' && styles.segmentBtnTextActive,
+                  largeText && { fontSize: 15 },
+                ]}
+              >
+                Cuadrícula
               </Text>
-              {metadataPrefs.order.filter((id) => id !== 'gameplaystores').map((id, index, arr) => (
-            <View key={id} style={styles.coverPrefRow}>
-              <View style={{ flex: 1, marginRight: 8 }}>
-                <Text style={styles.coverPrefLabel}>{METADATA_PROVIDER_LABELS[id]}</Text>
-              </View>
-              <View style={styles.coverPrefControls}>
-                <TouchableOpacity
-                  onPress={() => void persistMetadataPrefs(moveMetadataProvider(metadataPrefs, id, 'up'))}
-                  disabled={index === 0}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Subir ${METADATA_PROVIDER_LABELS[id]}`}
-                >
-                  <Ionicons
-                    name="chevron-up"
-                    size={22}
-                    color={index === 0 ? '#333' : theme.colors.primary}
-                  />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => void persistMetadataPrefs(moveMetadataProvider(metadataPrefs, id, 'down'))}
-                  disabled={index === arr.length - 1}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Bajar ${METADATA_PROVIDER_LABELS[id]}`}
-                >
-                  <Ionicons
-                    name="chevron-down"
-                    size={22}
-                    color={index === arr.length - 1 ? '#333' : theme.colors.primary}
-                  />
-                </TouchableOpacity>
-                <Switch
-                  value={metadataPrefs.enabled[id]}
-                  onValueChange={(v) =>
-                    void persistMetadataPrefs({
-                      ...metadataPrefs,
-                      enabled: { ...metadataPrefs.enabled, [id]: v },
-                    })
-                  }
-                  trackColor={{ false: '#333', true: 'rgba(0,127,255,0.35)' }}
-                  thumbColor={metadataPrefs.enabled[id] ? theme.colors.primary : '#888'}
-                  accessibilityLabel={`Metadatos: ${METADATA_PROVIDER_LABELS[id]}`}
-                />
-              </View>
-            </View>
-          ))}
-            </View>
-          )}
-        </View>
-
-        <View style={styles.coverPrefSection}>
-          <TouchableOpacity 
-            style={styles.collapsibleHeader} 
-            onPress={() => setValorOpen(!valorOpen)}
-            accessibilityRole="button"
-          >
-            <Text style={styles.coverPrefSectionTitle}>Fuentes de Valor Económico</Text>
-            <Ionicons name={valorOpen ? "chevron-up" : "chevron-down"} size={20} color={theme.colors.textDim} />
-          </TouchableOpacity>
-          {valorOpen && (
-            <View>
-              <Text style={styles.coverPrefSectionHint}>
-                «Actualizar valor» en la ficha del juego prueba cada fuente activa en este orden. CoverLens aporta valor
-                de mercado integrado. PriceCharting y eBay son opcionales y usan las credenciales de abajo si están activas.
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.segmentBtn, viewMode === 'slide' && styles.segmentBtnActive]}
+              onPress={() => {
+                setViewMode('slide');
+                void setCatalogViewMode('slide');
+              }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: viewMode === 'slide' }}
+            >
+              <Ionicons
+                name="albums-outline"
+                size={16}
+                color={viewMode === 'slide' ? theme.colors.primary : theme.colors.textDim}
+              />
+              <Text
+                style={[
+                  styles.segmentBtnText,
+                  viewMode === 'slide' && styles.segmentBtnTextActive,
+                  largeText && { fontSize: 15 },
+                ]}
+              >
+                Carrusel
               </Text>
-              {valuePrefs.order.filter((id) => id !== 'gameplaystores').map((id, index, arr) => (
-            <View key={id} style={styles.coverPrefRow}>
-              <View style={{ flex: 1, marginRight: 8 }}>
-                <Text style={styles.coverPrefLabel}>{VALUE_PROVIDER_LABELS[id]}</Text>
-              </View>
-              <View style={styles.coverPrefControls}>
-                <TouchableOpacity
-                  onPress={() => void persistValuePrefs(moveValueProvider(valuePrefs, id, 'up'))}
-                  disabled={index === 0}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Subir ${VALUE_PROVIDER_LABELS[id]}`}
-                >
-                  <Ionicons
-                    name="chevron-up"
-                    size={22}
-                    color={index === 0 ? '#333' : theme.colors.primary}
-                  />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => void persistValuePrefs(moveValueProvider(valuePrefs, id, 'down'))}
-                  disabled={index === arr.length - 1}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Bajar ${VALUE_PROVIDER_LABELS[id]}`}
-                >
-                  <Ionicons
-                    name="chevron-down"
-                    size={22}
-                    color={index === arr.length - 1 ? '#333' : theme.colors.primary}
-                  />
-                </TouchableOpacity>
-                <Switch
-                  value={valuePrefs.enabled[id]}
-                  onValueChange={(v) =>
-                    void persistValuePrefs({
-                      ...valuePrefs,
-                      enabled: { ...valuePrefs.enabled, [id]: v },
-                    })
-                  }
-                  trackColor={{ false: '#333', true: 'rgba(0,127,255,0.35)' }}
-                  thumbColor={valuePrefs.enabled[id] ? theme.colors.primary : '#888'}
-                  accessibilityLabel={`Fuente valor ${VALUE_PROVIDER_LABELS[id]}`}
-                />
-              </View>
-            </View>
-          ))}
-            </View>
-          )}
+            </TouchableOpacity>
+          </View>
         </View>
+      </View>
 
-        {retryRunning && retryProgress ? (
-          <View style={styles.progressBox}>
-            <ActivityIndicator color={theme.colors.primary} size="small" />
-            <Text style={styles.progressText} numberOfLines={2}>{retryProgress}</Text>
-          </View>
-        ) : null}
+      {/* ── 2. Copia de seguridad e importación ─────────────────────────────── */}
+      <View style={styles.section}>
+        <SectionHeader
+          icon="cloud-upload-outline"
+          title="Copia de seguridad e importación"
+          subtitle={`${gameCount} juego${gameCount !== 1 ? 's' : ''} en tu colección`}
+          largeText={largeText}
+        />
+        <View style={styles.divider} />
 
-        {coverDlRunning && coverDlProgress ? (
-          <View style={styles.progressBox}>
-            <ActivityIndicator color={theme.colors.primary} size="small" />
-            <Text style={styles.progressText} numberOfLines={2}>{coverDlProgress}</Text>
-          </View>
-        ) : null}
-
-        {valueBatchRunning && valueBatchProgress ? (
-          <View style={styles.progressBox}>
-            <ActivityIndicator color={theme.colors.primary} size="small" />
-            <Text style={styles.progressText} numberOfLines={2}>{valueBatchProgress}</Text>
-          </View>
-        ) : null}
-
-        <ActionRow
-          icon="refresh-circle-outline"
-          label="Reintentar metadatos"
-          hint="Solo texto (género, año…); no toca portadas. El nombre guardado no cambia"
-          onPress={onRetryMetadata}
-          loading={retryRunning}
-        />
-        <ActionRow
-          icon="cloud-download-outline"
-          label="Descargar portadas en lote"
-          hint="Miniaturas en disco para el catálogo; lento en colecciones grandes"
-          onPress={onDownloadCoverBatch}
-          loading={coverDlRunning || retryRunning || importRunning || valueBatchRunning}
-        />
-        <ActionRow
-          icon="pricetag-outline"
-          label="Actualizar valor en lote"
-          hint="Busca el precio de todos los juegos según las fuentes activas; lento"
-          onPress={onBatchUpdateValue}
-          loading={valueBatchRunning || coverDlRunning || retryRunning || importRunning}
-        />
-        <ActionRow
-          icon="duplicate-outline"
-          label="Limpiar duplicados"
-          hint="Elimina entradas duplicadas por código de barras"
-          onPress={onCleanDuplicates}
-        />
         <ActionRow
           icon="share-outline"
-          label="Exportar catálogo (JSON)"
-          hint="Copia de seguridad CoverLens; no es el mismo formato que Playnite"
+          label="Guardar copia de seguridad (JSON)"
+          hint="Guarda tus juegos para pasarlos a otro móvil o tener respaldo"
           onPress={onExport}
+          largeText={largeText}
         />
-
-        <Pressable
-          style={styles.guideToggle}
-          onPress={() => setCatalogGuideOpen((o) => !o)}
-          accessibilityRole="button"
-          accessibilityLabel={
-            catalogGuideOpen ? 'Ocultar ayuda de exportar e importar' : 'Mostrar ayuda de exportar e importar'
-          }
-        >
-          <Ionicons
-            name={catalogGuideOpen ? 'chevron-down' : 'chevron-forward'}
-            size={18}
-            color={theme.colors.primary}
-          />
-          <Text style={styles.guideToggleText}>Ayuda: exportar, importar y Playnite</Text>
-        </Pressable>
-        {catalogGuideOpen ? (
-          <View style={styles.guideBox}>
-            <Text style={[styles.guideTitle, styles.guideTitleFirst]}>Exportar</Text>
-            <Text style={styles.guideBody}>
-              Genera un JSON propio de CoverLens para copia de seguridad o para pasar la colección a otro móvil.
-            </Text>
-            <Text style={styles.guideTitle}>Importar</Text>
-            <Text style={styles.guideBody}>
-              Puedes elegir ese mismo JSON, o un CSV exportado desde Playnite (ver abajo). No uses otros formatos ni
-              el .zip de backup de Playnite.
-            </Text>
-            <Text style={styles.guideTitle}>Desde Playnite (CSV)</Text>
-            <Text style={styles.guideBody}>
-              1) En Playnite, instala la extensión «Library Exporter Advanced» (menú de complementos).{'\n'}
-              2) Exporta la biblioteca a CSV (coma o punto y coma). No necesitas marcar todos los campos: como mínimo
-              «Nombre» y «Plataformas»; el resto es opcional y CoverLens usará lo que reconozca.{'\n'}
-              3) Pasa el archivo al teléfono (nube, correo, AirDrop…).{'\n'}
-              4) Pulsa «Importar catálogo» debajo y elige el .csv.{'\n'}
-              5) Después, «Reintentar metadatos» para completar datos de texto y «Descargar portadas en lote» (o en cada
-              ficha «Actualizar portadas») para imágenes. El CSV casi nunca trae URLs de imagen válidas en el móvil.
-            </Text>
-          </View>
-        ) : null}
 
         {importRunning && importProgress ? (
           <View style={styles.progressBox}>
             <ActivityIndicator color={theme.colors.primary} size="small" />
-            <Text style={styles.progressText} numberOfLines={3}>
+            <Text style={[styles.progressText, largeText && { fontSize: 14 }]} numberOfLines={3}>
               {importProgress}
             </Text>
           </View>
@@ -1214,29 +1076,621 @@ export default function AjustesScreen() {
 
         <ActionRow
           icon="download-outline"
-          label="Importar catálogo"
-          hint="JSON de esta app o CSV de Playnite (Library Exporter Advanced)"
+          label="Restaurar o importar colección"
+          hint="Desde una copia JSON de CoverLens o un CSV de Playnite"
           onPress={onImportCatalog}
           loading={importRunning}
-        />
-        <ActionRow
-          icon="book-outline"
-          label="Cómo usar CoverLens"
-          hint="Manual de usuario: colección, escáner, ficha, ajustes y APIs opcionales"
-          onPress={() => router.push('/documentacion-usuario')}
-        />
-        <ActionRow
-          icon="document-text-outline"
-          label="Documentación: portadas y fuentes"
-          hint="Referencia técnica de fuentes de datos y orden de resolución"
-          onPress={() => router.push('/documentacion-fuentes')}
+          largeText={largeText}
         />
 
+        <Pressable
+          style={styles.guideToggle}
+          onPress={() => setCatalogGuideOpen((o) => !o)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: catalogGuideOpen }}
+          accessibilityLabel={
+            catalogGuideOpen ? 'Ocultar ayuda para importar desde Playnite' : 'Mostrar ayuda para importar desde Playnite'
+          }
+        >
+          <Ionicons
+            name={catalogGuideOpen ? 'chevron-down' : 'chevron-forward'}
+            size={18}
+            color={theme.colors.primary}
+          />
+          <Text style={[styles.guideToggleText, largeText && { fontSize: 15 }]}>
+            ¿Cómo importar desde Playnite?
+          </Text>
+        </Pressable>
+        {catalogGuideOpen ? (
+          <View style={styles.guideBox}>
+            <Text style={[styles.guideTitle, styles.guideTitleFirst, largeText && { fontSize: 15 }]}>
+              Copia propia de CoverLens
+            </Text>
+            <Text style={[styles.guideBody, largeText && { fontSize: 14, lineHeight: 20 }]}>
+              Usa «Guardar copia de seguridad (JSON)» para exportar tus juegos y restaurarlos en cualquier otro teléfono.
+            </Text>
+            <Text style={[styles.guideTitle, largeText && { fontSize: 15 }]}>Desde Playnite (CSV)</Text>
+            <Text style={[styles.guideBody, largeText && { fontSize: 14, lineHeight: 20 }]}>
+              1) En Playnite, instala la extensión «Library Exporter Advanced» (menú de complementos).{'\n'}
+              2) Exporta la biblioteca a CSV. Como mínimo debe incluir las columnas «Nombre» y «Plataformas».{'\n'}
+              3) Pasa el archivo .csv al teléfono y elígelo arriba en «Restaurar o importar colección».{'\n'}
+              4) Después, usa «Completar fichas incompletas» y «Guardar carátulas sin conexión» justo abajo.
+            </Text>
+          </View>
+        ) : null}
+      </View>
+
+      {/* ── 3. Mantenimiento de la colección ────────────────────────────────── */}
+      <View style={styles.section}>
+        <SectionHeader
+          icon="build-outline"
+          title="Mantenimiento de la colección"
+          subtitle="Úsalo si faltan datos, portadas o precios tras importar muchos juegos"
+          largeText={largeText}
+        />
         <View style={styles.divider} />
+
+        {retryRunning && retryProgress ? (
+          <View style={styles.progressBox}>
+            <ActivityIndicator color={theme.colors.primary} size="small" />
+            <Text style={[styles.progressText, largeText && { fontSize: 14 }]} numberOfLines={2}>
+              {retryProgress}
+            </Text>
+          </View>
+        ) : null}
+
+        {coverDlRunning && coverDlProgress ? (
+          <View style={styles.progressBox}>
+            <ActivityIndicator color={theme.colors.primary} size="small" />
+            <Text style={[styles.progressText, largeText && { fontSize: 14 }]} numberOfLines={2}>
+              {coverDlProgress}
+            </Text>
+          </View>
+        ) : null}
+
+        {valueBatchRunning && valueBatchProgress ? (
+          <View style={styles.progressBox}>
+            <ActivityIndicator color={theme.colors.primary} size="small" />
+            <Text style={[styles.progressText, largeText && { fontSize: 14 }]} numberOfLines={2}>
+              {valueBatchProgress}
+            </Text>
+          </View>
+        ) : null}
+
+        <ActionRow
+          icon="refresh-circle-outline"
+          label="Completar fichas incompletas"
+          hint="Rellena año, género o sinopsis que falten sin cambiar tus portadas"
+          onPress={onRetryMetadata}
+          loading={retryRunning}
+          largeText={largeText}
+        />
+        <ActionRow
+          icon="cloud-download-outline"
+          label="Guardar carátulas para ver sin conexión"
+          hint="Descarga las imágenes al teléfono (puede tardar en colecciones grandes)"
+          onPress={onDownloadCoverBatch}
+          loading={coverDlRunning || retryRunning || importRunning || valueBatchRunning}
+          largeText={largeText}
+        />
+        <ActionRow
+          icon="pricetag-outline"
+          label="Actualizar precios estimados"
+          hint="Calcula el valor orientativo de toda la colección"
+          onPress={onBatchUpdateValue}
+          loading={valueBatchRunning || coverDlRunning || retryRunning || importRunning}
+          largeText={largeText}
+        />
+        <ActionRow
+          icon="duplicate-outline"
+          label="Eliminar juegos repetidos"
+          hint="Quita fichas duplicadas con el mismo código de barras"
+          onPress={onCleanDuplicates}
+          largeText={largeText}
+        />
+      </View>
+
+      {/* ── 4. Ayuda y guías ────────────────────────────────────────────────── */}
+      <View style={styles.section}>
+        <SectionHeader
+          icon="help-circle-outline"
+          title="Ayuda y guías"
+          subtitle="Aprende a usar el escáner, las fichas y los filtros"
+          largeText={largeText}
+        />
+        <View style={styles.divider} />
+
+        <ActionRow
+          icon="book-outline"
+          label="Guía de uso de CoverLens"
+          hint="Manual paso a paso: colección, escáner, Lote IA y fichas"
+          onPress={() => router.push('/documentacion-usuario')}
+          largeText={largeText}
+        />
+        <ActionRow
+          icon="school-outline"
+          label="Ver bienvenida inicial"
+          hint="Repite el asistente inicial de presentación y claves"
+          onPress={onReplayOnboarding}
+          largeText={largeText}
+        />
+        <ActionRow
+          icon="hand-left-outline"
+          label="Repetir tour del escáner"
+          hint="Muestra de nuevo las indicaciones rápidas sobre el escáner"
+          onPress={onReplayFirstRunTour}
+          largeText={largeText}
+        />
+      </View>
+
+      {/* ── 5. Conexiones avanzadas (opcional) ──────────────────────────────── */}
+      <View style={styles.section}>
+        <Pressable
+          style={styles.apisMetadataToggle}
+          onPress={() => setApisMetadataOpen((o) => !o)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: apisMetadataOpen }}
+          accessibilityLabel={
+            apisMetadataOpen
+              ? 'Ocultar conexiones avanzadas'
+              : 'Mostrar conexiones avanzadas opcionales'
+          }
+        >
+          <Ionicons
+            name={apisMetadataOpen ? 'chevron-down' : 'chevron-forward'}
+            size={20}
+            color={theme.colors.primary}
+            style={{ marginTop: 1 }}
+          />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.guideToggleText, largeText && { fontSize: 16 }]}>
+              Conexiones avanzadas (opcional)
+            </Text>
+            <Text style={[styles.apisCollapseSubtitle, largeText && { fontSize: 13.5, lineHeight: 19 }]}>
+              CoverLens funciona de serie sin configurar nada. Abre aquí solo si quieres añadir tus claves (IGDB, SteamGridDB, eBay…) o cambiar el orden de fuentes.
+            </Text>
+          </View>
+        </Pressable>
+
+        {apisMetadataOpen ? (
+          <>
+            <View style={styles.divider} />
+
+            {/* Orden de portadas */}
+            <View style={styles.coverPrefSection}>
+              <TouchableOpacity
+                style={styles.collapsibleHeader}
+                onPress={() => setPortadasOpen(!portadasOpen)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: portadasOpen }}
+              >
+                <Text style={[styles.coverPrefSectionTitle, largeText && { fontSize: 15.5 }]}>
+                  Orden de fuentes: Portadas
+                </Text>
+                <Ionicons
+                  name={portadasOpen ? 'chevron-up' : 'chevron-down'}
+                  size={20}
+                  color={theme.colors.textDim}
+                />
+              </TouchableOpacity>
+              {portadasOpen && (
+                <View>
+                  <Text style={[styles.coverPrefSectionHint, largeText && { fontSize: 13.5, lineHeight: 19 }]}>
+                    Las fuentes activas arriba se prueban antes. CoverLens viene incluido; el resto son opcionales con clave.
+                  </Text>
+                  {coverPrefs.order
+                    .filter((id) => id !== 'gameplaystores')
+                    .map((id, index, arr) => (
+                      <View key={id} style={styles.coverPrefRow}>
+                        <View style={{ flex: 1, marginRight: 8 }}>
+                          <Text style={[styles.coverPrefLabel, largeText && { fontSize: 14.5 }]}>
+                            {COVER_PROVIDER_LABELS[id]}
+                          </Text>
+                        </View>
+                        <View style={styles.coverPrefControls}>
+                          <TouchableOpacity
+                            onPress={() => void persistCoverPrefs(moveCoverProvider(coverPrefs, id, 'up'))}
+                            disabled={index === 0}
+                            hitSlop={8}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Subir ${COVER_PROVIDER_LABELS[id]}`}
+                          >
+                            <Ionicons
+                              name="chevron-up"
+                              size={22}
+                              color={index === 0 ? '#333' : theme.colors.primary}
+                            />
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => void persistCoverPrefs(moveCoverProvider(coverPrefs, id, 'down'))}
+                            disabled={index === arr.length - 1}
+                            hitSlop={8}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Bajar ${COVER_PROVIDER_LABELS[id]}`}
+                          >
+                            <Ionicons
+                              name="chevron-down"
+                              size={22}
+                              color={index === arr.length - 1 ? '#333' : theme.colors.primary}
+                            />
+                          </TouchableOpacity>
+                          <Switch
+                            value={coverPrefs.enabled[id]}
+                            onValueChange={(v) =>
+                              void persistCoverPrefs({
+                                ...coverPrefs,
+                                enabled: { ...coverPrefs.enabled, [id]: v },
+                              })
+                            }
+                            trackColor={{ false: '#333', true: 'rgba(0,127,255,0.35)' }}
+                            thumbColor={coverPrefs.enabled[id] ? theme.colors.primary : '#888'}
+                            accessibilityLabel={`Fuente ${COVER_PROVIDER_LABELS[id]}`}
+                          />
+                        </View>
+                      </View>
+                    ))}
+                </View>
+              )}
+            </View>
+
+            {/* Orden de metadatos */}
+            <View style={styles.coverPrefSection}>
+              <TouchableOpacity
+                style={styles.collapsibleHeader}
+                onPress={() => setMetadatosOpen(!metadatosOpen)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: metadatosOpen }}
+              >
+                <Text style={[styles.coverPrefSectionTitle, largeText && { fontSize: 15.5 }]}>
+                  Orden de fuentes: Datos de ficha
+                </Text>
+                <Ionicons
+                  name={metadatosOpen ? 'chevron-up' : 'chevron-down'}
+                  size={20}
+                  color={theme.colors.textDim}
+                />
+              </TouchableOpacity>
+              {metadatosOpen && (
+                <View>
+                  <Text style={[styles.coverPrefSectionHint, largeText && { fontSize: 13.5, lineHeight: 19 }]}>
+                    La primera fuente activa marca título y plataforma; las siguientes completan el resto de datos que falten.
+                  </Text>
+                  {metadataPrefs.order
+                    .filter((id) => id !== 'gameplaystores')
+                    .map((id, index, arr) => (
+                      <View key={id} style={styles.coverPrefRow}>
+                        <View style={{ flex: 1, marginRight: 8 }}>
+                          <Text style={[styles.coverPrefLabel, largeText && { fontSize: 14.5 }]}>
+                            {METADATA_PROVIDER_LABELS[id]}
+                          </Text>
+                        </View>
+                        <View style={styles.coverPrefControls}>
+                          <TouchableOpacity
+                            onPress={() =>
+                              void persistMetadataPrefs(moveMetadataProvider(metadataPrefs, id, 'up'))
+                            }
+                            disabled={index === 0}
+                            hitSlop={8}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Subir ${METADATA_PROVIDER_LABELS[id]}`}
+                          >
+                            <Ionicons
+                              name="chevron-up"
+                              size={22}
+                              color={index === 0 ? '#333' : theme.colors.primary}
+                            />
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() =>
+                              void persistMetadataPrefs(moveMetadataProvider(metadataPrefs, id, 'down'))
+                            }
+                            disabled={index === arr.length - 1}
+                            hitSlop={8}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Bajar ${METADATA_PROVIDER_LABELS[id]}`}
+                          >
+                            <Ionicons
+                              name="chevron-down"
+                              size={22}
+                              color={index === arr.length - 1 ? '#333' : theme.colors.primary}
+                            />
+                          </TouchableOpacity>
+                          <Switch
+                            value={metadataPrefs.enabled[id]}
+                            onValueChange={(v) =>
+                              void persistMetadataPrefs({
+                                ...metadataPrefs,
+                                enabled: { ...metadataPrefs.enabled, [id]: v },
+                              })
+                            }
+                            trackColor={{ false: '#333', true: 'rgba(0,127,255,0.35)' }}
+                            thumbColor={metadataPrefs.enabled[id] ? theme.colors.primary : '#888'}
+                            accessibilityLabel={`Metadatos: ${METADATA_PROVIDER_LABELS[id]}`}
+                          />
+                        </View>
+                      </View>
+                    ))}
+                </View>
+              )}
+            </View>
+
+            {/* Orden de valor económico */}
+            <View style={styles.coverPrefSection}>
+              <TouchableOpacity
+                style={styles.collapsibleHeader}
+                onPress={() => setValorOpen(!valorOpen)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: valorOpen }}
+              >
+                <Text style={[styles.coverPrefSectionTitle, largeText && { fontSize: 15.5 }]}>
+                  Orden de fuentes: Valor estimado
+                </Text>
+                <Ionicons
+                  name={valorOpen ? 'chevron-up' : 'chevron-down'}
+                  size={20}
+                  color={theme.colors.textDim}
+                />
+              </TouchableOpacity>
+              {valorOpen && (
+                <View>
+                  <Text style={[styles.coverPrefSectionHint, largeText && { fontSize: 13.5, lineHeight: 19 }]}>
+                    CoverLens incluye valor orientativo en EUR. PriceCharting y eBay son opcionales con tus credenciales.
+                  </Text>
+                  {valuePrefs.order
+                    .filter((id) => id !== 'gameplaystores')
+                    .map((id, index, arr) => (
+                      <View key={id} style={styles.coverPrefRow}>
+                        <View style={{ flex: 1, marginRight: 8 }}>
+                          <Text style={[styles.coverPrefLabel, largeText && { fontSize: 14.5 }]}>
+                            {VALUE_PROVIDER_LABELS[id]}
+                          </Text>
+                        </View>
+                        <View style={styles.coverPrefControls}>
+                          <TouchableOpacity
+                            onPress={() => void persistValuePrefs(moveValueProvider(valuePrefs, id, 'up'))}
+                            disabled={index === 0}
+                            hitSlop={8}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Subir ${VALUE_PROVIDER_LABELS[id]}`}
+                          >
+                            <Ionicons
+                              name="chevron-up"
+                              size={22}
+                              color={index === 0 ? '#333' : theme.colors.primary}
+                            />
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => void persistValuePrefs(moveValueProvider(valuePrefs, id, 'down'))}
+                            disabled={index === arr.length - 1}
+                            hitSlop={8}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Bajar ${VALUE_PROVIDER_LABELS[id]}`}
+                          >
+                            <Ionicons
+                              name="chevron-down"
+                              size={22}
+                              color={index === arr.length - 1 ? '#333' : theme.colors.primary}
+                            />
+                          </TouchableOpacity>
+                          <Switch
+                            value={valuePrefs.enabled[id]}
+                            onValueChange={(v) =>
+                              void persistValuePrefs({
+                                ...valuePrefs,
+                                enabled: { ...valuePrefs.enabled, [id]: v },
+                              })
+                            }
+                            trackColor={{ false: '#333', true: 'rgba(0,127,255,0.35)' }}
+                            thumbColor={valuePrefs.enabled[id] ? theme.colors.primary : '#888'}
+                            accessibilityLabel={`Fuente valor ${VALUE_PROVIDER_LABELS[id]}`}
+                          />
+                        </View>
+                      </View>
+                    ))}
+                </View>
+              )}
+            </View>
+
+            {/* IGDB */}
+            <View style={styles.subsection}>
+              <View style={styles.subsectionHeader}>
+                <Text style={styles.subsectionTitle}>IGDB — datos extra de ficha</Text>
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>Recomendado</Text>
+                </View>
+              </View>
+              <Text style={styles.sectionHint}>
+                Opcional: con tu Client ID y Secret gratuitos de Twitch puedes completar año, género, sinopsis y nota.
+              </Text>
+              {field('Client ID *', 'igdbClientId', 'xxxxxxxxxxxxxxxx')}
+              {field('Client Secret *', 'igdbClientSecret', 'xxxxxxxxxxxxxxxx', true)}
+              <TouchableOpacity onPress={() => void Linking.openURL(providerLinks.igdb)}>
+                <Text style={styles.link}>Crear app en Twitch Dev Console →</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* SteamGridDB */}
+            <View style={styles.subsection}>
+              <View style={styles.subsectionHeader}>
+                <Text style={styles.subsectionTitle}>SteamGridDB — carátulas extra</Text>
+                <View style={styles.badgeRecommended}>
+                  <Text style={styles.badgeRecommendedText}>Recomendado</Text>
+                </View>
+              </View>
+              <Text style={styles.sectionHint}>
+                Portadas alternativas en buena resolución cuando falten o quieras cambiarlas.
+              </Text>
+              {field('API Key', 'steamGridDbApiKey', 'tu-api-key')}
+              <TouchableOpacity onPress={() => void Linking.openURL(providerLinks.steamGridDb)}>
+                <Text style={styles.link}>Obtener API key →</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* ScreenScraper */}
+            <View style={styles.subsection}>
+              <View style={styles.subsectionHeader}>
+                <Text style={styles.subsectionTitle}>ScreenScraper — respaldo retro</Text>
+                <View style={styles.badgeOptional}>
+                  <Text style={styles.badgeOptionalText}>Opcional</Text>
+                </View>
+              </View>
+              <Text style={styles.sectionHint}>
+                Útil para consolas clásicas. Usa tu usuario y contraseña de screenscraper.fr.
+              </Text>
+              {field('Usuario', 'screenScraperUsername', 'tu-usuario')}
+              {field('Password', 'screenScraperPassword', 'tu-password', true)}
+              {field('Dev ID (opcional)', 'screenScraperDevId', 'dev-id')}
+              {field('Dev Password (opcional)', 'screenScraperDevPassword', 'dev-password', true)}
+              <TouchableOpacity onPress={() => void Linking.openURL(providerLinks.screenScraper)}>
+                <Text style={styles.link}>Crear cuenta ScreenScraper →</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Cotización */}
+            <View style={styles.subsection}>
+              <View style={styles.subsectionHeader}>
+                <Text style={styles.subsectionTitle}>Cotización — PriceCharting y eBay</Text>
+                <View style={styles.badgeOptional}>
+                  <Text style={styles.badgeOptionalText}>Opcional</Text>
+                </View>
+              </View>
+              <Text style={styles.sectionHint}>
+                No hace falta para catalogar ni para portadas. PriceCharting Pro aporta guía de precios en USD y eBay calcula la mediana de anuncios activos en el marketplace elegido.
+              </Text>
+              <Text style={[styles.sectionHint, styles.valueDisclaimerHint]}>
+                {VALUE_ESTIMATE_DISCLAIMER_FULL}
+              </Text>
+              {field('PriceCharting token', 'priceChartingToken', 'token de la suscripción Pro', true)}
+              <TouchableOpacity onPress={() => void Linking.openURL(providerLinks.priceCharting)}>
+                <Text style={styles.link}>PriceCharting Pro / API →</Text>
+              </TouchableOpacity>
+              <Text style={[styles.sectionHint, { marginTop: 10 }]}>
+                Para eBay necesitas crear una app gratuita en eBay Developers y copiar aquí su Client ID y Client Secret (no tu contraseña de comprador).
+              </Text>
+              {field('eBay Client ID', 'ebayClientId', 'App Client ID (Developer Portal)')}
+              {field('eBay Client Secret', 'ebayClientSecret', 'Client Secret de la app', true)}
+              {field('eBay Marketplace', 'ebayMarketplaceId', 'EBAY_ES o EBAY_US')}
+              <TouchableOpacity onPress={() => void Linking.openURL('https://developer.ebay.com/my/keys')}>
+                <Text style={styles.link}>Application Keys (eBay Developers) →</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* GameUPC */}
+            <View style={styles.subsection}>
+              <View style={styles.subsectionHeader}>
+                <Text style={styles.subsectionTitle}>GameUPC — respaldo de códigos de barras</Text>
+                <View style={styles.badgeOptional}>
+                  <Text style={styles.badgeOptionalText}>Opcional</Text>
+                </View>
+              </View>
+              <Text style={styles.sectionHint}>
+                Respaldo adicional para identificar códigos EAN/UPC desconocidos. Sin clave no se consulta.
+              </Text>
+              {field('GameUPC API Key', 'gameUpcApiKey', 'tu-api-key', true)}
+              <TouchableOpacity onPress={() => void Linking.openURL(providerLinks.gameUpc)}>
+                <Text style={styles.link}>Registrarse en GameUPC →</Text>
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+              style={[styles.btnPrimary, saving && styles.btnDisabled]}
+              onPress={onSave}
+              disabled={saving}
+            >
+              {saving ? (
+                <ActivityIndicator color="#fff" size="small" />
+              ) : (
+                <>
+                  <Ionicons name="save-outline" size={18} color="#fff" />
+                  <Text style={styles.btnPrimaryText}>Guardar credenciales</Text>
+                </>
+              )}
+            </TouchableOpacity>
+
+            <ActionRow
+              icon="document-text-outline"
+              label="Documentación técnica: portadas y fuentes"
+              hint="Referencia detallada de proveedores y prioridad de resolución"
+              onPress={() => router.push('/documentacion-fuentes')}
+              largeText={largeText}
+            />
+          </>
+        ) : null}
+      </View>
+
+      {/* ── 6. Restablecer datos ────────────────────────────────────────────── */}
+      <View style={styles.section}>
+        <SectionHeader
+          icon="warning-outline"
+          title="Restablecer datos"
+          subtitle="Acciones destructivas con confirmación"
+          largeText={largeText}
+        />
+        <View style={styles.divider} />
+
+        <ActionRow
+          icon="folder-open-outline"
+          label="Vaciar colección"
+          hint="Borra todos los juegos guardados en este dispositivo"
+          onPress={onEmptyCatalog}
+          danger
+          largeText={largeText}
+        />
+        <ActionRow
+          icon="trash-outline"
+          label="Borrar claves guardadas"
+          hint="Elimina todas las credenciales API introducidas"
+          onPress={onClear}
+          danger
+          largeText={largeText}
+        />
+
+        {devMode ? (
+          <>
+            <View style={styles.divider} />
+            <ActionRow
+              icon="pulse-outline"
+              label="Ejecutar diagnóstico (Dev)"
+              hint="Prueba IGDB, ScreenScraper, PriceCharting y eBay"
+              onPress={onDiagnostic}
+              loading={diagRunning || coverProbeRunning}
+              largeText={largeText}
+            />
+            <ActionRow
+              icon="images-outline"
+              label="Probar portadas (Gears / Xbox 360) (Dev)"
+              hint="SteamGridDB y ScreenScraper con tus credenciales guardadas"
+              onPress={onCoverSourcesProbe}
+              loading={coverProbeRunning || diagRunning}
+              largeText={largeText}
+            />
+          </>
+        ) : null}
+
+        {devMode && diagLog.length > 0 ? (
+          <View style={styles.logBox}>
+            {diagLog.map((line, i) => (
+              <Text key={i} style={styles.logLine} selectable>
+                {line}
+              </Text>
+            ))}
+          </View>
+        ) : null}
+      </View>
+
+      {/* ── 7. Acerca de y legal ────────────────────────────────────────────── */}
+      <View style={styles.section}>
+        <SectionHeader
+          icon="information-circle-outline"
+          title="Acerca de CoverLens y privacidad"
+          subtitle={`Versión ${appVersion}`}
+          largeText={largeText}
+        />
+        <View style={styles.divider} />
+
         <View style={styles.coverPrefSection}>
-          <Text style={styles.coverPrefSectionTitle}>Créditos y legal</Text>
-          <Text style={styles.coverPrefSectionHint}>
-            Atribuciones requeridas o recomendadas por los proveedores de datos e imágenes integrados en CoverLens.
+          <Text style={[styles.coverPrefSectionHint, largeText && { fontSize: 13.5, lineHeight: 19 }]}>
+            Tus juegos y claves se guardan solo en este dispositivo. Atribuciones de los servicios externos compatibles:
           </Text>
           <TouchableOpacity onPress={() => void Linking.openURL(ATTRIBUTIONS.igdb.url)}>
             <Text style={styles.attributionLine}>{ATTRIBUTIONS.igdb.text}</Text>
@@ -1254,244 +1708,9 @@ export default function AjustesScreen() {
             onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)}
             style={{ marginTop: 12 }}
           >
-            <Text style={styles.link}>Política de privacidad →</Text>
+            <Text style={[styles.link, largeText && { fontSize: 14 }]}>Política de privacidad →</Text>
           </TouchableOpacity>
         </View>
-      </View>
-
-      {/* ── Sección 2: APIs de metadatos (colapsable) ───────────────────────── */}
-      <View style={styles.section}>
-        <Pressable
-          style={styles.apisMetadataToggle}
-          onPress={() => setApisMetadataOpen((o) => !o)}
-          accessibilityRole="button"
-          accessibilityLabel={
-            apisMetadataOpen ? 'Ocultar APIs de metadatos' : 'Mostrar APIs de metadatos para rellenar credenciales'
-          }
-        >
-          <Ionicons
-            name={apisMetadataOpen ? 'chevron-down' : 'chevron-forward'}
-            size={18}
-            color={theme.colors.primary}
-          />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.guideToggleText}>APIs de metadatos</Text>
-            <Text style={styles.apisCollapseSubtitle}>
-              IGDB, SteamGridDB, ScreenScraper, cotización… Toca para {apisMetadataOpen ? 'ocultar' : 'mostrar'}.
-            </Text>
-          </View>
-        </Pressable>
-
-        {apisMetadataOpen ? (
-          <>
-            <View style={styles.divider} />
-
-            {/* IGDB */}
-            <View style={styles.subsection}>
-          <View style={styles.subsectionHeader}>
-            <Text style={styles.subsectionTitle}>IGDB — datos extra de ficha</Text>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>Recomendado</Text>
-            </View>
-          </View>
-          <Text style={styles.sectionHint}>
-            Opcional: sin IGDB puedes catalogar con GameplayStores (título, plataforma, a veces portada en el JSON). Con
-            Client ID y Secret de Twitch rellenas año, género, descripción, valoración, etc. El orden de metadatos y de
-            portadas lo configuras arriba en Catálogo. «Reintentar metadatos» no cambia imágenes.
-          </Text>
-          {field('Client ID *', 'igdbClientId', 'xxxxxxxxxxxxxxxx')}
-          {field('Client Secret *', 'igdbClientSecret', 'xxxxxxxxxxxxxxxx', true)}
-          <TouchableOpacity onPress={() => void Linking.openURL(providerLinks.igdb)}>
-            <Text style={styles.link}>Crear app en Twitch Dev Console →</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => void Linking.openURL(ATTRIBUTIONS.igdb.url)}>
-            <Text style={styles.attributionLine}>{ATTRIBUTIONS.igdb.text}</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* SteamGridDB */}
-        <View style={styles.subsection}>
-          <View style={styles.subsectionHeader}>
-            <Text style={styles.subsectionTitle}>SteamGridDB — carátulas</Text>
-            <View style={styles.badgeRecommended}>
-              <Text style={styles.badgeRecommendedText}>Recomendado</Text>
-            </View>
-          </View>
-          <Text style={styles.sectionHint}>
-            Tras GameplayStores cuando aplica. Grids en tamaño reducido (467×600) para menos datos; prueba título
-            original y limpio.
-          </Text>
-          {field('API Key', 'steamGridDbApiKey', 'tu-api-key')}
-          <TouchableOpacity onPress={() => void Linking.openURL(providerLinks.steamGridDb)}>
-            <Text style={styles.link}>Obtener API key →</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => void Linking.openURL(ATTRIBUTIONS.steamGridDb.url)}>
-            <Text style={styles.attributionLine}>{ATTRIBUTIONS.steamGridDb.text}</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* ScreenScraper */}
-        <View style={styles.subsection}>
-          <View style={styles.subsectionHeader}>
-            <Text style={styles.subsectionTitle}>ScreenScraper — metadatos y portadas de respaldo</Text>
-            <View style={styles.badgeOptional}>
-              <Text style={styles.badgeOptionalText}>Opcional</Text>
-            </View>
-          </View>
-          <Text style={styles.sectionHint}>
-            Si lo activas en «Orden de fuentes (metadatos)» o en portadas, se usa como capa extra. Usuario y contraseña
-            de screenscraper.fr; Dev ID / Dev password del foro mejoran límites.
-          </Text>
-          {field('Usuario', 'screenScraperUsername', 'tu-usuario')}
-          {field('Password', 'screenScraperPassword', 'tu-password', true)}
-          {field('Dev ID (opcional)', 'screenScraperDevId', 'dev-id')}
-          {field('Dev Password (opcional)', 'screenScraperDevPassword', 'dev-password', true)}
-          <TouchableOpacity onPress={() => void Linking.openURL(providerLinks.screenScraper)}>
-            <Text style={styles.link}>Crear cuenta ScreenScraper →</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Cotización */}
-        <View style={styles.subsection}>
-          <View style={styles.subsectionHeader}>
-            <Text style={styles.subsectionTitle}>Cotización — valor orientativo</Text>
-            <View style={styles.badgeOptional}>
-              <Text style={styles.badgeOptionalText}>Opcional</Text>
-            </View>
-          </View>
-          <Text style={styles.sectionHint}>
-            No hace falta para catalogar ni para portadas. PriceCharting Pro: precios guía en USD (CIB o suelto según
-            “solo disco” en la ficha). eBay: mediana de
-            anuncios activos en el marketplace indicado (orientativo, no precio de subasta cerrada). Puedes usar solo
-            eBay, solo PriceCharting, o ambos.
-          </Text>
-          <Text style={[styles.sectionHint, styles.valueDisclaimerHint]}>{VALUE_ESTIMATE_DISCLAIMER_FULL}</Text>
-          {field('PriceCharting token', 'priceChartingToken', 'token de la suscripción Pro', true)}
-          <TouchableOpacity onPress={() => void Linking.openURL(providerLinks.priceCharting)}>
-            <Text style={styles.link}>PriceCharting Pro / API →</Text>
-          </TouchableOpacity>
-          <Text style={[styles.sectionHint, { marginTop: 10 }]}>
-            eBay no usa tu usuario y contraseña de compras. Crea una aplicación gratuita en eBay Developers y copia aquí
-            el Client ID (App ID) y el Client Secret: son las credenciales OAuth de la app, no la cuenta de eBay.
-          </Text>
-          {field('eBay Client ID', 'ebayClientId', 'App Client ID (Developer Portal)')}
-          {field('eBay Client Secret', 'ebayClientSecret', 'Client Secret de la app', true)}
-          {field('eBay Marketplace', 'ebayMarketplaceId', 'EBAY_ES o EBAY_US')}
-          <Text style={[styles.sectionHint, { marginTop: 6 }]}>
-            Keyset Sandbox: si el Client ID contiene «-SBX-», usamos{' '}
-            <Text style={{ fontFamily: 'monospace' }}>api.sandbox.ebay.com</Text>. Los datos de prueba suelen ir mejor con{' '}
-            <Text style={{ fontFamily: 'monospace' }}>EBAY_US</Text> y títulos en inglés. Producción: keyset sin SBX en{' '}
-            <Text style={{ fontFamily: 'monospace' }}>developer.ebay.com/my/keys</Text>.
-          </Text>
-          <TouchableOpacity onPress={() => void Linking.openURL('https://developer.ebay.com/my/keys')}>
-            <Text style={styles.link}>Application Keys (eBay Developers) →</Text>
-          </TouchableOpacity>
-          <Text style={[styles.sectionHint, { marginTop: 8 }]}>
-            Prueba: guarda credenciales, «Ejecutar diagnóstico» (token OK) y en la ficha el botón eBay.
-          </Text>
-        </View>
-
-        {/* GameUPC */}
-        <View style={styles.subsection}>
-          <View style={styles.subsectionHeader}>
-            <Text style={styles.subsectionTitle}>GameUPC — barcode fallback</Text>
-            <View style={styles.badgeOptional}>
-              <Text style={styles.badgeOptionalText}>Opcional</Text>
-            </View>
-          </View>
-          <Text style={styles.sectionHint}>
-            Solo si GameplayStores no resuelve el EAN. Requiere tu API key en gameupc.com; sin clave no se consulta.
-          </Text>
-          {field('GameUPC API Key', 'gameUpcApiKey', 'tu-api-key', true)}
-          <TouchableOpacity onPress={() => void Linking.openURL(providerLinks.gameUpc)}>
-            <Text style={styles.link}>Registrarse en GameUPC →</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => void Linking.openURL(ATTRIBUTIONS.gameUpc.url)}>
-            <Text style={styles.attributionLine}>{ATTRIBUTIONS.gameUpc.text}</Text>
-          </TouchableOpacity>
-        </View>
-
-            <TouchableOpacity
-              style={[styles.btnPrimary, saving && styles.btnDisabled]}
-              onPress={onSave}
-              disabled={saving}
-            >
-              {saving ? (
-                <ActivityIndicator color="#fff" size="small" />
-              ) : (
-                <>
-                  <Ionicons name="save-outline" size={18} color="#fff" />
-                  <Text style={styles.btnPrimaryText}>Guardar credenciales</Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </>
-        ) : null}
-      </View>
-
-      {/* ── Sección 3: Herramientas ─────────────────────────────────────────── */}
-      <View style={styles.section}>
-        <SectionHeader
-          icon="construct-outline"
-          title="Herramientas"
-          subtitle="Diagnóstico y mantenimiento"
-        />
-        <View style={styles.divider} />
-
-        {devMode ? (
-          <>
-            <ActionRow
-              icon="pulse-outline"
-              label="Ejecutar diagnóstico"
-              hint="IGDB, ScreenScraper, PriceCharting y eBay"
-              onPress={onDiagnostic}
-              loading={diagRunning || coverProbeRunning}
-            />
-            <ActionRow
-              icon="images-outline"
-              label="Probar portadas (Gears / Xbox 360)"
-              hint="SteamGridDB y ScreenScraper con tus credenciales guardadas"
-              onPress={onCoverSourcesProbe}
-              loading={coverProbeRunning || diagRunning}
-            />
-          </>
-        ) : null}
-        <ActionRow
-          icon="school-outline"
-          label="Repetir guía inicial"
-          hint="Vuelve al onboarding para completar o corregir credenciales clave"
-          onPress={onReplayOnboarding}
-        />
-        <ActionRow
-          icon="hand-left-outline"
-          label="Repetir guía práctica (escáner)"
-          hint="Indicaciones en pantalla: escanear, abrir ficha y actualizar portadas"
-          onPress={onReplayFirstRunTour}
-        />
-        <ActionRow
-          icon="folder-open-outline"
-          label="Vaciar catálogo"
-          hint="Borra todos los juegos; pide confirmación dos veces"
-          onPress={onEmptyCatalog}
-          danger
-        />
-        <ActionRow
-          icon="trash-outline"
-          label="Limpiar credenciales"
-          hint="Elimina todas las API keys guardadas"
-          onPress={onClear}
-          danger
-        />
-
-        {devMode && diagLog.length > 0 ? (
-          <View style={styles.logBox}>
-            {diagLog.map((line, i) => (
-              <Text key={i} style={styles.logLine} selectable>
-                {line}
-              </Text>
-            ))}
-          </View>
-        ) : null}
       </View>
     </ScrollView>
   );
@@ -1528,12 +1747,13 @@ const styles = StyleSheet.create({
   sectionTitle: {
     color: theme.colors.textLight,
     fontWeight: '700',
-    fontSize: 15,
-    marginBottom: 1,
+    fontSize: 15.5,
+    marginBottom: 2,
   },
   sectionSubtitle: {
     color: theme.colors.textDim,
-    fontSize: 12,
+    fontSize: 12.5,
+    lineHeight: 17,
   },
   divider: {
     height: 1,
@@ -1598,9 +1818,9 @@ const styles = StyleSheet.create({
   },
   sectionHint: {
     color: theme.colors.textDim,
-    fontSize: 12,
+    fontSize: 12.5,
     marginBottom: 2,
-    lineHeight: 17,
+    lineHeight: 18,
   },
   valueDisclaimerHint: {
     marginTop: 10,
@@ -1612,6 +1832,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    minHeight: 52,
     paddingHorizontal: 14,
     paddingVertical: 13,
     borderBottomWidth: 1,
@@ -1628,14 +1849,15 @@ const styles = StyleSheet.create({
   },
   actionLabel: {
     color: theme.colors.textLight,
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '600',
   },
   actionLabelDanger: { color: '#e74c3c' },
   actionHint: {
     color: theme.colors.textDim,
-    fontSize: 11,
-    marginTop: 1,
+    fontSize: 12.5,
+    marginTop: 2,
+    lineHeight: 17,
   },
   // Formulario
   label: {
@@ -1701,6 +1923,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    minHeight: 48,
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderBottomWidth: 1,
@@ -1709,7 +1932,8 @@ const styles = StyleSheet.create({
   apisMetadataToggle: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 8,
+    gap: 10,
+    minHeight: 52,
     paddingHorizontal: 14,
     paddingVertical: 14,
     borderBottomWidth: 1,
@@ -1717,15 +1941,15 @@ const styles = StyleSheet.create({
   },
   guideToggleText: {
     color: theme.colors.primary,
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '600',
     flex: 1,
   },
   apisCollapseSubtitle: {
     color: theme.colors.textDim,
-    fontSize: 11,
+    fontSize: 12.5,
     marginTop: 4,
-    lineHeight: 15,
+    lineHeight: 18,
   },
   guideBox: {
     paddingHorizontal: 14,
@@ -1769,10 +1993,49 @@ const styles = StyleSheet.create({
     borderBottomColor: '#1a1a1a',
     backgroundColor: '#080808',
   },
+  prefRowBlock: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1a1a1a',
+  },
+  segmentedRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 10,
+  },
+  segmentBtn: {
+    flex: 1,
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#2a2a2a',
+    backgroundColor: '#111',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  segmentBtnActive: {
+    borderColor: theme.colors.primary,
+    backgroundColor: 'rgba(0,127,255,0.16)',
+  },
+  segmentBtnText: {
+    color: theme.colors.textDim,
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  segmentBtnTextActive: {
+    color: theme.colors.primary,
+    fontWeight: '700',
+  },
   collapsibleHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    minHeight: 44,
     paddingVertical: 4,
   },
   coverPrefSectionTitle: {
@@ -1782,22 +2045,34 @@ const styles = StyleSheet.create({
   },
   coverPrefSectionHint: {
     color: theme.colors.textDim,
-    fontSize: 11,
-    lineHeight: 16,
+    fontSize: 12.5,
+    lineHeight: 18,
     marginBottom: 10,
   },
   coverPrefRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    minHeight: 48,
     paddingVertical: 8,
     borderTopWidth: 1,
     borderTopColor: '#151515',
   },
   coverPrefLabel: {
     color: theme.colors.textLight,
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '600',
+  },
+  largeTextRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  largeTextHint: {
+    color: theme.colors.textDim,
+    fontSize: 12.5,
+    marginTop: 2,
+    lineHeight: 17,
   },
   coverPrefControls: {
     flexDirection: 'row',

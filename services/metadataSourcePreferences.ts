@@ -12,10 +12,10 @@ export type MetadataProviderId = 'cholloweb' | 'gameplaystores' | 'igdb' | 'scre
 export const ALL_METADATA_PROVIDER_IDS: MetadataProviderId[] = ['cholloweb', 'gameplaystores', 'igdb', 'screenscraper'];
 
 export const METADATA_PROVIDER_LABELS: Record<MetadataProviderId, string> = {
-  cholloweb: 'CoverLens (integrado, sin clave)',
+  cholloweb: 'CoverLens (incluido)',
   gameplaystores: 'GameplayStores (desactivado)',
-  igdb: 'IGDB (opcional — credenciales Twitch)',
-  screenscraper: 'ScreenScraper (opcional — usuario/contraseña)',
+  igdb: 'IGDB (Twitch)',
+  screenscraper: 'ScreenScraper',
 };
 
 export type MetadataSourcePreferences = {

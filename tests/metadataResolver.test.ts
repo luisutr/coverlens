@@ -280,4 +280,28 @@ describe('metadataResolver', () => {
     expect(result.title).toBe('Stellar Blade');
     expect(result.status).toBe('resolved');
   });
+
+  it('descarta capas de otra plataforma cuando platformHint ya es conocido (evita cambiar PS5 → PS4)', async () => {
+    vi.mocked(resolveFromIgdb).mockResolvedValue({
+      title: 'Lords of the Fallen',
+      platform: 'PlayStation 4',
+      status: 'resolved',
+      source: 'igdb',
+      version: null,
+      genre: 'RPG',
+      releaseYear: 2014,
+      description: 'Juego de 2014',
+    });
+    vi.mocked(resolveFromScreenScraper).mockResolvedValue(null);
+
+    const result = await resolveMetadata({
+      titleHint: 'Lords of the Fallen',
+      platformHint: 'PlayStation 5',
+      fetchCovers: false,
+    });
+
+    expect(result.platform).toBe('PlayStation 5');
+    expect(result.releaseYear).toBeNull();
+    expect(result.source).toBe('local');
+  });
 });

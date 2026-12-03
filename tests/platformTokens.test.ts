@@ -35,4 +35,23 @@ describe('platformTokens', () => {
   it('normalizePlatformFieldForStorage unifica duplicados', () => {
     expect(normalizePlatformFieldForStorage('Sony PlayStation 4')).toBe('PlayStation 4');
   });
+
+  it('uniqueCanonicalPlatforms ordena alfabéticamente y de forma numérica natural', () => {
+    const u = uniqueCanonicalPlatforms([
+      { platform: 'Xbox One' },
+      { platform: 'PlayStation 5' },
+      { platform: 'GameCube' },
+      { platform: 'PlayStation 2' },
+      { platform: 'PlayStation' },
+      { platform: 'Switch' },
+    ]);
+    expect(u).toEqual([
+      'GameCube',
+      'PlayStation',
+      'PlayStation 2',
+      'PlayStation 5',
+      'Switch',
+      'Xbox One',
+    ]);
+  });
 });

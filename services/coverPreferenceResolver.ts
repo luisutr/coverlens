@@ -15,14 +15,16 @@ export async function resolvePreferredCoverWithSource(
   title: string,
   platformHint: string | null | undefined,
   igdbOrOtherFallback: string | null | undefined,
-  prefsOverride?: CoverSourcePreferences | null
+  prefsOverride?: CoverSourcePreferences | null,
+  barcode?: string | null
 ): Promise<CoverResolution> {
   const t = title.trim();
+  const bc = barcode?.trim() || null;
   const igdb = igdbOrOtherFallback?.trim() || null;
 
   const prefs = prefsOverride ?? (await loadCoverSourcePreferences());
 
-  if (!t) {
+  if (!t && !bc) {
     if (igdb && prefs.enabled.igdb) return { url: igdb, source: 'igdb' };
     return { url: null, source: null };
   }
@@ -31,7 +33,7 @@ export async function resolvePreferredCoverWithSource(
     if (!prefs.enabled[id]) continue;
     switch (id) {
       case 'cholloweb': {
-        const u = await resolveCoverFromChollwebVps(t, platformHint);
+        const u = await resolveCoverFromChollwebVps(t, platformHint, bc);
         if (u) return { url: u, source: 'cholloweb' };
         break;
       }
@@ -64,13 +66,15 @@ export async function resolvePreferredCoverUrl(
   title: string,
   platformHint: string | null | undefined,
   igdbOrOtherFallback: string | null | undefined,
-  prefsOverride?: CoverSourcePreferences | null
+  prefsOverride?: CoverSourcePreferences | null,
+  barcode?: string | null
 ): Promise<string | null> {
   const { url } = await resolvePreferredCoverWithSource(
     title,
     platformHint,
     igdbOrOtherFallback,
-    prefsOverride
+    prefsOverride,
+    barcode
   );
   return url;
 }

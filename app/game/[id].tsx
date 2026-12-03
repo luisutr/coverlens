@@ -259,11 +259,22 @@ export default function GameDetailScreen() {
         yearHint: game.releaseYear ?? undefined,
         fetchCovers: false,
       });
-      const isGood = (v: string | null | undefined) =>
-        !!v && !v.toLowerCase().includes('desconocida') && !v.toLowerCase().startsWith('juego ');
+      const isUnknownPlat = (v: string | null | undefined) =>
+        !v || !v.trim() || v.toLowerCase().includes('desconocida');
+      // Regla de identidad: título y plataforma ya conocidos en la ficha son inamovibles;
+      // si las fuentes no han aportado ninguna capa real (error o source 'local'), no se escribe nada.
+      if (resolved.status === 'error' || resolved.source === 'local') {
+        Alert.alert(
+          'Ficha',
+          'No se encontraron coincidencias seguras por código de barras ni por título/plataforma. La ficha se mantiene sin cambios.'
+        );
+        return;
+      }
       const merged = {
         title: game.title,
-        platform: isGood(resolved.platform) ? resolved.platform : game.platform,
+        platform: isUnknownPlat(game.platform) && !isUnknownPlat(resolved.platform)
+          ? resolved.platform
+          : game.platform,
         version: resolved.version ?? game.version,
         releaseYear: resolved.releaseYear ?? game.releaseYear,
         genre: resolved.genre ?? game.genre,
@@ -277,24 +288,13 @@ export default function GameDetailScreen() {
       };
       await updateGameMetadata(game.id, {
         ...merged,
-        metadataStatus:
-          resolved.status === 'error' ? game.metadataStatus : deriveMetadataStatusFromGameFields(merged),
-        metadataSource: resolved.status !== 'error' ? resolved.source : game.metadataSource,
-        lastError: resolved.status === 'error' ? (resolved.error ?? null) : null,
+        metadataStatus: deriveMetadataStatusFromGameFields(merged),
+        metadataSource: resolved.source,
+        lastError: null,
       });
       await loadGame();
       enqueueCoverThumbCache(game.id, game.coverUrl ?? null);
-
-      if (resolved.status === 'error') {
-        Alert.alert(
-          'Ficha',
-          resolved.error
-            ? `No se pudo actualizar: ${resolved.error}`
-            : 'No se pudo actualizar. Revisa título, plataforma o código de barras.'
-        );
-      } else {
-        Alert.alert('Ficha', 'Datos de texto actualizados (portadas sin cambios).');
-      }
+      Alert.alert('Ficha', 'Datos de texto actualizados (portadas sin cambios).');
     } catch {
       Alert.alert('Error', 'No se pudo completar la búsqueda de metadatos.');
     } finally {
@@ -311,7 +311,8 @@ export default function GameDetailScreen() {
         game.title,
         game.platform,
         null,
-        coverPrefs
+        coverPrefs,
+        game.barcode
       );
 
       // La cabecera solo se descarga de IGDB si esa fuente está activa en preferencias

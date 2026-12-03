@@ -21,7 +21,7 @@ import {
   Image,
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import * as MediaLibrary from 'expo-media-library';
+// expo-media-library se carga bajo demanda en onPickShelfPhoto (en Expo Go Android no incluye ExpoMediaLibraryNext)
 import { theme } from '../../constants/theme';
 import { addGame, getGameByBarcode, initDatabase, importCatalogRows, getGameById, updateGameMetadata } from '../../database/dbConfig';
 import { resolveMetadata } from '../../services/metadataResolver';
@@ -309,12 +309,18 @@ export default function EscanerScreen() {
                 allowsEditing: false,
               });
               if (!result.canceled && result.assets?.[0]?.uri) {
-                const permissionMedia = await MediaLibrary.requestPermissionsAsync();
-                if (permissionMedia.granted) {
-                  await MediaLibrary.createAssetAsync(result.assets[0].uri);
-                  Alert.alert('Foto guardada', 'La foto se ha guardado en tu carrete/galería. Ahora copia el prompt y abre Gemini para adjuntarla.');
-                } else {
-                  Alert.alert('Foto capturada', 'La foto se tomó correctamente pero no se pudo guardar en la galería porque denegaste el permiso de fotos.');
+                try {
+                  // eslint-disable-next-line @typescript-eslint/no-require-imports
+                  const MediaLibrary = require('expo-media-library') as typeof import('expo-media-library');
+                  const permissionMedia = await MediaLibrary.requestPermissionsAsync();
+                  if (permissionMedia.granted) {
+                    await MediaLibrary.createAssetAsync(result.assets[0].uri);
+                    Alert.alert('Foto guardada', 'La foto se ha guardado en tu carrete/galería. Ahora copia el prompt y abre Gemini para adjuntarla.');
+                  } else {
+                    Alert.alert('Foto capturada', 'La foto se tomó correctamente pero no se pudo guardar en la galería porque denegaste el permiso de fotos.');
+                  }
+                } catch {
+                  Alert.alert('Foto capturada', 'La foto se tomó correctamente (el guardado directo en galería requiere la app compilada, no Expo Go).');
                 }
               }
             } catch {
@@ -470,11 +476,17 @@ export default function EscanerScreen() {
             fetchCovers: true,
           });
           
+          if (resolved.status === 'error' || resolved.source === 'local') {
+            continue;
+          }
           const upgrade = statusRank[resolved.status] >= statusRank[game.metadataStatus];
           
           const merged = {
             title: game.title,
-            platform: upgrade && !isUnknown(resolved.platform) ? resolved.platform : game.platform,
+            platform:
+              isUnknown(game.platform) && upgrade && !isUnknown(resolved.platform)
+                ? resolved.platform
+                : game.platform,
             version: resolved.version ?? game.version,
             releaseYear: resolved.releaseYear ?? game.releaseYear,
             genre: resolved.genre ?? game.genre,
@@ -491,7 +503,7 @@ export default function EscanerScreen() {
             ...merged,
             metadataStatus: deriveMetadataStatusFromGameFields(merged),
             metadataSource: upgrade ? resolved.source : game.metadataSource,
-            lastError: resolved.status === 'error' ? (resolved.error ?? game.lastError) : null,
+            lastError: null,
           });
           
           if (merged.coverUrl) {

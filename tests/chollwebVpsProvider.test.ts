@@ -20,6 +20,7 @@ vi.mock('../services/utils/barcodeToTitle', async (importOriginal) => {
 });
 
 import {
+  absoluteVpsUrl,
   canonicalToVpsSlug,
   resolveFromChollwebVps,
   resolveCoverFromChollwebVps,
@@ -27,6 +28,7 @@ import {
   searchChollwebVps,
   searchChollwebVpsByBarcode,
   getChollwebVpsDetail,
+  titleSimilarity,
   type VpsBrowseResponse,
   type VpsGameDetail,
 } from '../services/providers/chollwebVpsProvider';
@@ -558,6 +560,184 @@ describe('resolveFromChollwebVps', () => {
     const result = await resolveFromChollwebVps({ titleHint: 'God of War', platformHint: 'ps4' });
     expect(result!.platform).toBe('PlayStation 4');
   });
+
+  // ── Regla de identidad (Lords of the Fallen PS5 y anti falsos positivos) ────
+
+  it('cuando hay barcode y titleHint (actualizar ficha), consulta barcode primero en el VPS', async () => {
+    const hit = {
+      score: 1,
+      slug: 'lords-of-the-fallen',
+      title: 'Lords of the Fallen',
+      platform: 'PlayStation 5',
+      platformSlug: 'ps5',
+      coverPath: 'https://covers.cholloweb.es/covers/ps5/lords-of-the-fallen.jpg',
+      jsonUrl: '/games/ps5/lords-of-the-fallen.json',
+    };
+    const detail = makeGameDetail({
+      slug: 'lords-of-the-fallen',
+      title: 'Lords of the Fallen',
+      platform: 'PlayStation 5',
+      platformSlug: 'ps5',
+      genre: 'Accion RPG',
+      developer: null,
+      publisher: 'Plaión / Koch Media',
+      releaseYear: 2023,
+      rating: null,
+      coverPath: 'https://covers.cholloweb.es/covers/ps5/lords-of-the-fallen.jpg',
+    });
+
+    const mockFetch = vi
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ barcode: '5906961191656', count: 1, results: [hit] }), {
+          status: 200,
+        })
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify(detail), { status: 200 }));
+
+    const result = await resolveFromChollwebVps({
+      barcode: '5906961191656',
+      titleHint: 'Lords of the Fallen',
+      platformHint: 'PlayStation 5',
+    });
+
+    expect(mockFetch.mock.calls[0]![0]).toContain('/api/search.php?barcode=5906961191656');
+    expect(result).not.toBeNull();
+    expect(result!.title).toBe('Lords of the Fallen');
+    expect(result!.platform).toBe('PlayStation 5');
+    expect(result!.releaseYear).toBe(2023);
+    // No duplica BASE_URL cuando coverPath ya es URL absoluta
+    expect(result!.coverUrl).toBe('https://covers.cholloweb.es/covers/ps5/lords-of-the-fallen.jpg');
+  });
+
+  it('descarta hit de barcode si apunta a otra plataforma distinta de platformHint', async () => {
+    const wrongPlatHit = {
+      score: 1,
+      slug: 'lords-of-the-fallen',
+      title: 'Lords of the Fallen',
+      platform: 'PlayStation 4',
+      platformSlug: 'ps4',
+      coverPath: 'https://covers.cholloweb.es/covers/ps4/lords-of-the-fallen.jpg',
+      jsonUrl: '/games/ps4/lords-of-the-fallen.json',
+    };
+
+    vi.spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ barcode: '5906961191656', count: 1, results: [wrongPlatHit] }), {
+          status: 200,
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(makeBrowseResponse({ total: 0, results: [] })), { status: 200 })
+      );
+
+    const result = await resolveFromChollwebVps({
+      barcode: '5906961191656',
+      titleHint: 'Lords of the Fallen',
+      platformHint: 'PlayStation 5',
+    });
+
+    expect(result).toBeNull();
+  });
+
+  it('descarta resultados de browse de otra plataforma y por stopwords ("of", "the")', async () => {
+    const browseData = makeBrowseResponse({
+      results: [
+        {
+          slug: 'elden-ring-shadow-of-the-erdtree',
+          title: 'Elden Ring: Shadow of the Erdtree',
+          platform: 'PlayStation 5',
+          platformSlug: 'ps5',
+          coverUrl: 'https://covers.cholloweb.es/covers/ps5/elden-ring.jpg',
+          marketValueEUR: 25,
+          rating: 91,
+          castilianText: false,
+          castilianVoice: false,
+          physicalRelease: true,
+        },
+        {
+          slug: 'lords-of-the-fallen',
+          title: 'Lords of the Fallen',
+          platform: 'PlayStation 4',
+          platformSlug: 'ps4',
+          coverUrl: 'https://covers.cholloweb.es/covers/ps4/lords-of-the-fallen.jpg',
+          marketValueEUR: 10,
+          rating: 69,
+          castilianText: false,
+          castilianVoice: false,
+          physicalRelease: true,
+        },
+      ],
+    });
+    vi.spyOn(global, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify(browseData), { status: 200 })
+    );
+
+    const result = await resolveFromChollwebVps({
+      titleHint: 'Lords of the Fallen',
+      platformHint: 'PlayStation 5',
+    });
+    expect(result).toBeNull();
+    expect(titleSimilarity('Lords of the Fallen', 'Elden Ring: Shadow of the Erdtree')).toBe(0);
+    expect(titleSimilarity('Lords of the Fallen', 'Final Fantasy XVI: Echoes of the Fallen')).toBeLessThan(0.6);
+  });
+
+  it('absoluteVpsUrl no duplica el dominio si coverPath ya es absoluta', () => {
+    expect(absoluteVpsUrl('https://covers.cholloweb.es/covers/ps5/a.jpg')).toBe(
+      'https://covers.cholloweb.es/covers/ps5/a.jpg'
+    );
+    expect(absoluteVpsUrl('/covers/ps5/a.jpg')).toBe('https://covers.cholloweb.es/covers/ps5/a.jpg');
+    expect(absoluteVpsUrl('covers/ps5/a.jpg')).toBe('https://covers.cholloweb.es/covers/ps5/a.jpg');
+  });
+
+  it.skipIf(!process.env.LIVE_VPS)(
+    'LIVE VPS: resuelve Lords of the Fallen (PS5) por barcode y por título, con portada y precio',
+    async () => {
+      const byBoth = await resolveFromChollwebVps({
+        barcode: '5906961191656',
+        titleHint: 'Lords of the Fallen',
+        platformHint: 'PlayStation 5',
+      });
+      expect(byBoth?.title).toBe('Lords of the Fallen');
+      expect(byBoth?.platform).toBe('PlayStation 5');
+      expect(byBoth?.releaseYear).toBe(2023);
+      expect(byBoth?.coverUrl).toBe(
+        'https://covers.cholloweb.es/covers/ps5/lords-of-the-fallen.jpg'
+      );
+
+      const byTitle = await resolveFromChollwebVps({
+        titleHint: 'Lords of the Fallen',
+        platformHint: 'PlayStation 5',
+      });
+      expect(byTitle?.title).toBe('Lords of the Fallen');
+      expect(byTitle?.platform).toBe('PlayStation 5');
+      expect(byTitle?.coverUrl).toContain(
+        'https://covers.cholloweb.es/covers/ps5/lords-of-the-fallen.jpg'
+      );
+
+      const cover = await resolveCoverFromChollwebVps(
+        'Lords of the Fallen',
+        'PlayStation 5',
+        '5906961191656'
+      );
+      const value = await resolveValueFromChollwebVps(
+        'Lords of the Fallen',
+        'PlayStation 5',
+        '5906961191656'
+      );
+      expect(cover).toBe('https://covers.cholloweb.es/covers/ps5/lords-of-the-fallen.jpg');
+      expect(value?.currency).toBe('EUR');
+      expect(value?.cents).toBeGreaterThan(0);
+
+      const mismatch = await resolveFromChollwebVps({
+        barcode: '5906961191656',
+        titleHint: 'Lords of the Fallen',
+        platformHint: 'Switch',
+      });
+      expect(mismatch).toBeNull();
+    },
+    15000
+  );
 });
 
 // ── resolveCoverFromChollwebVps ───────────────────────────────────────────────

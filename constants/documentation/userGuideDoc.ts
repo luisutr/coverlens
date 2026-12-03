@@ -60,7 +60,7 @@ export const USER_GUIDE_SECTIONS: UserGuideSection[] = [
     ],
     bullets: [
       'Consejo: una fila de lomos bien iluminados y la misma plataforma por foto mejora el resultado.',
-      'Tras importar, usa Ajustes → «Reintentar metadatos» y «Descargar portadas en lote» si quieres completar fichas automáticamente.',
+      'Tras importar, usa Ajustes → Mantenimiento → «Completar fichas incompletas» y «Guardar carátulas para ver sin conexión» si quieres completar fichas automáticamente.',
     ],
   },
   {
@@ -79,26 +79,27 @@ export const USER_GUIDE_SECTIONS: UserGuideSection[] = [
       'Actualizar portada: solo busca imagen, sin cambiar el resto de campos.',
       'Actualizar valor: prueba las fuentes de cotización activas (CoverLens integrado, PriceCharting, eBay…).',
       'Favorito y Solo disco: marcas rápidas en la ficha.',
-      'Estado de la ficha (pending / partial / resolved): indica si faltan portada o datos de texto; no es un error grave, solo guía para completar.',
+      'Estado de la ficha (Pendiente / Parcial / Completa / Sin datos): indica si faltan portada o datos de texto; no es un error grave, solo guía para completar.',
     ],
   },
   {
-    heading: 'Pestaña Ajustes — Catálogo y fuentes',
+    heading: 'Pestaña Ajustes',
     paragraphs: [
-      'Aquí ordenas y activas las fuentes para portadas, metadatos y valor. Por defecto CoverLens (integrado) va primero y no requiere clave.',
+      'En Ajustes tienes todo organizado por bloques: Apariencia y vista (incluye Texto grande y cambio entre Cuadrícula o Carrusel), Copia de seguridad e importación (JSON o CSV de Playnite), Mantenimiento de la colección, Ayuda y guías, y Conexiones avanzadas (opcional).',
+      'Por defecto CoverLens (incluido) va primero y no requiere clave.',
     ],
     bullets: [
-      'Orden de fuentes (portadas): CoverLens → SteamGridDB → ScreenScraper → IGDB (puedes cambiar orden e interruptores).',
-      'Orden de fuentes (metadatos): CoverLens → ScreenScraper → IGDB (GameplayStores desactivado por defecto).',
-      'Orden de fuentes (valor): CoverLens → PriceCharting → eBay (orientativo).',
-      'Reintentar metadatos / Descargar portadas en lote: aplican la configuración actual a todo el catálogo.',
-      'Exportar / Importar catálogo: copia de seguridad JSON o import desde Playnite (CSV) u otro export CoverLens.',
+      'Conexiones avanzadas → Orden de fuentes (Portadas): CoverLens → SteamGridDB → ScreenScraper → IGDB (puedes cambiar orden e interruptores).',
+      'Conexiones avanzadas → Orden de fuentes (Datos de ficha): CoverLens → ScreenScraper → IGDB.',
+      'Conexiones avanzadas → Orden de fuentes (Valor estimado): CoverLens → PriceCharting Pro → eBay (orientativo).',
+      'Mantenimiento: «Completar fichas incompletas» y «Guardar carátulas para ver sin conexión» aplican la configuración actual a todo el catálogo.',
+      'Copia de seguridad e importación: guarda una copia JSON o importa desde Playnite (CSV) u otra copia de CoverLens.',
     ],
   },
   {
     heading: 'APIs opcionales (credenciales)',
     paragraphs: [
-      'Despliega «APIs de metadatos» en Ajustes y guarda solo lo que uses. Las claves quedan en el dispositivo (almacenamiento seguro), no en servidores de CoverLens.',
+      'Despliega «Conexiones avanzadas (opcional)» en Ajustes y guarda solo lo que uses. Las claves quedan en el dispositivo (almacenamiento seguro), no en servidores de CoverLens.',
     ],
     bullets: [
       'IGDB (Twitch): año, género, descripción, nota; muy recomendado si quieres fichas completas.',

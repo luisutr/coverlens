@@ -1,7 +1,7 @@
 import { Orbitron_900Black, useFonts } from '@expo-google-fonts/orbitron';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import React from 'react';
 import {
   ActivityIndicator,
@@ -37,12 +37,15 @@ import {
   getCatalogViewMode,
   setCatalogViewMode,
 } from '../../services/catalogViewMode';
+import { getLargeTextMode } from '../../services/largeTextMode';
 
 const SORT_OPTIONS: { key: CatalogSort; label: string }[] = [
-  { key: 'added_desc', label: 'Reciente' },
+  { key: 'added_desc', label: 'Añadidos (más nuevos)' },
+  { key: 'added_asc', label: 'Añadidos (más antiguos)' },
   { key: 'title_asc', label: 'Título' },
   { key: 'platform_asc', label: 'Plataforma' },
-  { key: 'year_desc', label: 'Año' },
+  { key: 'year_desc', label: 'Lanzamiento (más nuevos)' },
+  { key: 'year_asc', label: 'Lanzamiento (más antiguos)' },
   { key: 'rating_desc', label: 'Puntuación' },
   { key: 'value_desc', label: 'Valor' },
 ];
@@ -52,8 +55,10 @@ const STICKY_FILTER_BAR_BODY = 52;
 
 export default function HomeScreen() {
   const router = useRouter();
+  const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const scrollY = React.useRef(new Animated.Value(0)).current;
+  const flatListRef = React.useRef<FlatList<GameRecord>>(null);
 
   const [fontsLoaded] = useFonts({
     Orbitron_900Black,
@@ -70,10 +75,12 @@ export default function HomeScreen() {
   const [igdbClientId, setIgdbClientId] = React.useState<string>('');
   const [viewMode, setViewMode] = React.useState<CatalogViewMode>('grid');
   const [slideIndex, setSlideIndex] = React.useState(0);
+  const [largeText, setLargeText] = React.useState(false);
 
   useFocusEffect(
     React.useCallback(() => {
       void getCatalogViewMode().then(setViewMode);
+      void getLargeTextMode().then(setLargeText);
     }, [])
   );
 
@@ -112,6 +119,18 @@ export default function HomeScreen() {
       return Math.min(i, displayedGames.length - 1);
     });
   }, [displayedGames.length, search, platformFilter, onlyFavorite, onlyDiscOnly, sort]);
+
+  React.useEffect(() => {
+    const unsubscribe = navigation.addListener('tabPress' as never, () => {
+      if (!navigation.isFocused()) return;
+      if (viewMode === 'grid') {
+        flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+      } else {
+        setSlideIndex(0);
+      }
+    });
+    return unsubscribe;
+  }, [navigation, viewMode]);
 
   const sortLabel = React.useMemo(
     () => SORT_OPTIONS.find((o) => o.key === sort)?.label ?? 'Reciente',
@@ -249,7 +268,7 @@ export default function HomeScreen() {
             >
               COVERLENS
             </Text>
-            <Text style={styles.brandTagline}>Tu colección en la mano</Text>
+            <Text style={[styles.brandTagline, largeText && { fontSize: 14.5 }]}>Tu colección en la mano</Text>
           </View>
           <Pressable
             style={styles.viewModeToggle}
@@ -267,16 +286,30 @@ export default function HomeScreen() {
         </View>
 
         <View style={styles.searchStatsRow}>
-          <TextInput
-            style={styles.searchInput}
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Buscar título, plataforma o código…"
-            placeholderTextColor={theme.colors.textDim}
-            autoCapitalize="none"
-            autoCorrect={false}
-            accessibilityLabel="Buscar en el catálogo"
-          />
+          <View style={styles.searchInputWrap}>
+            <TextInput
+              style={[styles.searchInput, largeText && { fontSize: 17 }]}
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Buscar título, plataforma o código…"
+              placeholderTextColor={theme.colors.textDim}
+              autoCapitalize="none"
+              autoCorrect={false}
+              clearButtonMode="never"
+              accessibilityLabel="Buscar en el catálogo"
+            />
+            {search.length > 0 ? (
+              <TouchableOpacity
+                style={styles.searchClearBtn}
+                onPress={() => setSearch('')}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel="Borrar búsqueda"
+              >
+                <Ionicons name="close-circle" size={18} color={theme.colors.textDim} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
           <View style={styles.countBadge} accessibilityLabel={`${games.length} juegos en el catálogo`}>
             <Text style={styles.countBadgeNum}>{games.length}</Text>
             <Text style={styles.countBadgeLbl}>juegos</Text>
@@ -284,7 +317,7 @@ export default function HomeScreen() {
         </View>
 
         {displayedGames.length !== games.length && games.length > 0 ? (
-          <Text style={styles.filterMeta}>
+          <Text style={[styles.filterMeta, largeText && { fontSize: 13.5 }]}>
             Mostrando {displayedGames.length} de {games.length}
           </Text>
         ) : null}
@@ -298,26 +331,28 @@ export default function HomeScreen() {
             {resolved > 0 && (
               <View style={[styles.statChip, styles.statChipGreen]}>
                 <Text style={[styles.statNumber, { color: '#2ecc71' }]}>{resolved}</Text>
-                <Text style={styles.statLabel}>OK</Text>
+                <Text style={[styles.statLabel, largeText && { fontSize: 13.5 }]}>OK</Text>
               </View>
             )}
             {partial > 0 && (
               <View style={[styles.statChip, styles.statChipYellow]}>
                 <Text style={[styles.statNumber, { color: '#f39c12' }]}>{partial}</Text>
-                <Text style={styles.statLabel}>parcial</Text>
+                <Text style={[styles.statLabel, largeText && { fontSize: 13.5 }]}>parcial</Text>
               </View>
             )}
             {errors > 0 && (
               <View style={[styles.statChip, styles.statChipRed]}>
                 <Text style={[styles.statNumber, { color: '#e74c3c' }]}>{errors}</Text>
-                <Text style={styles.statLabel}>error</Text>
+                <Text style={[styles.statLabel, largeText && { fontSize: 13.5 }]}>error</Text>
               </View>
             )}
           </ScrollView>
         ) : null}
 
         {hasAnyValueEstimate ? (
-          <Text style={styles.valueCatalogFootnote}>{VALUE_ESTIMATE_CATALOG_FOOTNOTE}</Text>
+          <Text style={[styles.valueCatalogFootnote, largeText && { fontSize: 13.5, lineHeight: 19 }]}>
+            {VALUE_ESTIMATE_CATALOG_FOOTNOTE}
+          </Text>
         ) : null}
       </View>
     ),
@@ -333,6 +368,7 @@ export default function HomeScreen() {
       hasAnyValueEstimate,
       viewMode,
       onToggleViewMode,
+      largeText,
     ]
   );
 
@@ -356,7 +392,11 @@ export default function HomeScreen() {
             color={platformFilter != null ? theme.colors.primary : theme.colors.textDim}
           />
           <Text
-            style={[styles.chipText, platformFilter != null && styles.chipTextOn]}
+            style={[
+              styles.chipText,
+              platformFilter != null && styles.chipTextOn,
+              largeText && { fontSize: 14.5 },
+            ]}
             numberOfLines={1}
           >
             {platformFilter ?? 'Plataforma'}
@@ -396,7 +436,7 @@ export default function HomeScreen() {
         accessibilityRole="button"
         accessibilityLabel={`Orden: ${sortLabel}. Abrir menú de ordenación`}
       >
-        <Text style={styles.sortPillText} numberOfLines={1}>
+        <Text style={[styles.sortPillText, largeText && { fontSize: 14.5 }]} numberOfLines={1}>
           {sortLabel}
         </Text>
         <Ionicons name="chevron-down" size={16} color={theme.colors.primary} />
@@ -519,8 +559,10 @@ export default function HomeScreen() {
 
       {viewMode === 'grid' ? (
         <Animated.FlatList
+          ref={flatListRef}
           style={styles.gameList}
           data={listData}
+          extraData={largeText}
           keyExtractor={(item) => String(item.id)}
           numColumns={2}
           ListHeaderComponent={listHeader}
@@ -536,6 +578,7 @@ export default function HomeScreen() {
                 soloDisco={item.discOnly === 1}
                 valorLabel={formatMoneyMinor(item.valueCents ?? null, item.valueCurrency ?? null)}
                 igdbClientId={igdbClientId || null}
+                largeText={largeText}
                 onOpen={onOpenGame}
                 onDelete={onDeleteGame}
               />
@@ -659,7 +702,7 @@ const styles = StyleSheet.create({
   },
   chipText: {
     color: theme.colors.textDim,
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
     flexShrink: 1,
   },
@@ -691,7 +734,7 @@ const styles = StyleSheet.create({
   },
   sortPillText: {
     color: theme.colors.primary,
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
     flexShrink: 1,
   },
@@ -773,7 +816,7 @@ const styles = StyleSheet.create({
   },
   brandTagline: {
     marginTop: 2,
-    fontSize: 12,
+    fontSize: 13,
     color: theme.colors.textDim,
     letterSpacing: 0.3,
   },
@@ -782,17 +825,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
-  searchInput: {
+  searchInputWrap: {
     flex: 1,
     minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: '#111',
     borderWidth: 1,
     borderColor: '#2a2a2a',
     borderRadius: 10,
-    paddingHorizontal: 12,
+    paddingLeft: 12,
+    paddingRight: 8,
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
     paddingVertical: 10,
     color: theme.colors.textLight,
-    fontSize: 14,
+    fontSize: 15,
+  },
+  searchClearBtn: {
+    paddingLeft: 6,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   countBadge: {
     alignItems: 'center',
@@ -812,20 +867,20 @@ const styles = StyleSheet.create({
   },
   countBadgeLbl: {
     color: theme.colors.textDim,
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: '600',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   filterMeta: {
     color: theme.colors.textDim,
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 8,
   },
   valueCatalogFootnote: {
     color: theme.colors.textDim,
-    fontSize: 11,
-    lineHeight: 16,
+    fontSize: 12,
+    lineHeight: 17,
     marginTop: 10,
     fontStyle: 'italic',
   },
@@ -856,7 +911,7 @@ const styles = StyleSheet.create({
   },
   statLabel: {
     color: theme.colors.textDim,
-    fontSize: 11,
+    fontSize: 12,
   },
   gameList: { flex: 1 },
   gridList: {

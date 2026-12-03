@@ -73,4 +73,16 @@ describe('filterAndSortGames', () => {
     );
     expect(out.map((x) => x.id)).toEqual([2]);
   });
+
+  it('ordena por añadidos más antiguos (added_asc) y lanzamiento más antiguos/nuevos (year_asc/year_desc)', () => {
+    const dated: GameRecord[] = [
+      base({ id: 1, title: 'B', platform: 'PS4', releaseYear: 2020 }),
+      base({ id: 2, title: 'A', platform: 'PS4', releaseYear: 1998 }),
+      base({ id: 3, title: 'C', platform: 'PS4', releaseYear: null }),
+    ];
+    const f = { search: '', platform: null, onlyFavorite: false, onlyDiscOnly: false };
+    expect(filterAndSortGames(dated, f, 'added_asc').map((x) => x.id)).toEqual([1, 2, 3]);
+    expect(filterAndSortGames(dated, f, 'year_desc').map((x) => x.title)).toEqual(['B', 'A', 'C']);
+    expect(filterAndSortGames(dated, f, 'year_asc').map((x) => x.title)).toEqual(['A', 'B', 'C']);
+  });
 });

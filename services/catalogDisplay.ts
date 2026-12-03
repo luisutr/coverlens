@@ -1,11 +1,13 @@
 import type { GameRecord } from '../database/dbConfig';
-import { gameMatchesPlatformFilter } from './utils/platformTokens';
+import { comparePlatformsAlpha, gameMatchesPlatformFilter } from './utils/platformTokens';
 
 export type CatalogSort =
   | 'added_desc'
+  | 'added_asc'
   | 'title_asc'
   | 'platform_asc'
   | 'year_desc'
+  | 'year_asc'
   | 'rating_desc'
   | 'value_desc';
 
@@ -22,7 +24,7 @@ function compareTitle(a: GameRecord, b: GameRecord): number {
 }
 
 function comparePlatform(a: GameRecord, b: GameRecord): number {
-  const p = a.platform.localeCompare(b.platform, 'es', { sensitivity: 'base' });
+  const p = comparePlatformsAlpha(a.platform, b.platform);
   if (p !== 0) return p;
   return compareTitle(a, b);
 }
@@ -70,7 +72,15 @@ export function filterAndSortGames(
         const ya = a.releaseYear ?? 0;
         const yb = b.releaseYear ?? 0;
         if (ya !== yb) return yb - ya;
-        return b.id - a.id;
+        return compareTitle(a, b);
+      }
+      case 'year_asc': {
+        const yr = nullLast(a.releaseYear, b.releaseYear);
+        if (yr !== 0) return yr;
+        const ya = a.releaseYear ?? 0;
+        const yb = b.releaseYear ?? 0;
+        if (ya !== yb) return ya - yb;
+        return compareTitle(a, b);
       }
       case 'rating_desc': {
         const rr = nullLast(a.rating, b.rating);
@@ -88,6 +98,8 @@ export function filterAndSortGames(
         if (ca !== cb) return cb - ca;
         return b.id - a.id;
       }
+      case 'added_asc':
+        return a.id - b.id;
       case 'added_desc':
       default:
         return b.id - a.id;

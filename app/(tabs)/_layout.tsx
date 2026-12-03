@@ -20,14 +20,14 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Coleccion',
+          title: 'Colección',
           tabBarIcon: ({ color }) => <Ionicons name="game-controller" size={24} color={color} />,
         }}
       />
       <Tabs.Screen
         name="escaner"
         options={{
-          title: 'Escaner',
+          title: 'Escáner',
           tabBarIcon: ({ color }) => <Ionicons name="barcode-outline" size={24} color={color} />,
         }}
       />
