@@ -4,6 +4,7 @@ import { resolveCoverFromChollwebVps } from './providers/chollwebVpsProvider';
 import { resolveCoverFromGameplayStoresSearch } from './providers/gameplayStoresCoverProvider';
 import { resolveCoverFromScreenScraperSearch } from './providers/screenScraperProvider';
 import { resolveCoverFromSteamGridDb } from './providers/steamGridDbProvider';
+import { withVpsCoverVersion } from './utils/vpsCoverVersion';
 
 export type CoverResolution = { url: string | null; source: string | null };
 
@@ -34,7 +35,8 @@ export async function resolvePreferredCoverWithSource(
     switch (id) {
       case 'cholloweb': {
         const u = await resolveCoverFromChollwebVps(t, platformHint, bc);
-        if (u) return { url: u, source: 'cholloweb' };
+        // ?v=<fecha del fichero>: evita que expo-image / HTTP sirvan la carátula antigua en caché.
+        if (u) return { url: (await withVpsCoverVersion(u)) ?? u, source: 'cholloweb' };
         break;
       }
       case 'gameplaystores': {

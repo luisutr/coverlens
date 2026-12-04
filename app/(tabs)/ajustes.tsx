@@ -52,6 +52,7 @@ import {
   fetchEbayApplicationToken,
 } from '../../services/ebayPriceProvider';
 import { resolvePreferredCoverUrl } from '../../services/coverPreferenceResolver';
+import { withVpsCoverVersion } from '../../services/utils/vpsCoverVersion';
 import {
   COVER_PROVIDER_LABELS,
   DEFAULT_COVER_SOURCE_PREFERENCES,
@@ -420,6 +421,8 @@ export default function AjustesScreen() {
                   i++;
                   setCoverDlProgress(`${i}/${targets.length}: ${g.title}`);
                   let url: string | null = g.coverUrl?.trim().match(/^https?:\/\//i) ? g.coverUrl!.trim() : null;
+                  // Carátulas del VPS: refresca la versión (?v=) para no ver la imagen antigua en caché.
+                  if (url) url = await withVpsCoverVersion(url);
                   if (!url && g.title?.trim()) {
                     url = await resolvePreferredCoverUrl(g.title, g.platform, null, coverPrefsBatch);
                   }
