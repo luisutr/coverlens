@@ -14,8 +14,8 @@ on:
 jobs:
   build-ipa:
     name: Build Unsigned iOS Release IPA
-    runs-on: macos-15
-    timeout-minutes: 60
+    runs-on: macos-15-intel
+    timeout-minutes: 90
 
     steps:
       - name: Checkout repository
@@ -113,6 +113,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGN_ENTITLEMENTS="" \
             COMPILER_INDEX_STORE_ENABLE=NO \
+            DEBUG_INFORMATION_FORMAT=dwarf \
             build > xcodebuild.log 2>&1
           XC_STATUS=$?
           if [ $XC_STATUS -ne 0 ]; then
