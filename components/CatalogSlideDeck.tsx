@@ -1,5 +1,6 @@
+import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Extrapolation,
@@ -36,6 +37,8 @@ type Props = {
   onIndexChange: (index: number) => void;
   onOpen: (gameId: number) => void;
   onToggleFavorite: (gameId: number) => void;
+  onToggleDiscOnly: (gameId: number) => void;
+  onTogglePlayed: (gameId: number) => void;
   igdbClientId?: string | null;
   emptyComponent: React.ReactNode;
 };
@@ -113,6 +116,8 @@ export default function CatalogSlideDeck({
   onIndexChange,
   onOpen,
   onToggleFavorite,
+  onToggleDiscOnly,
+  onTogglePlayed,
   igdbClientId,
   emptyComponent,
 }: Props) {
@@ -351,6 +356,67 @@ export default function CatalogSlideDeck({
           ) : null}
         </View>
       </GestureDetector>
+      <View style={styles.quickActionsRow}>
+        <Pressable
+          style={[styles.quickBtn, game.played === 1 && styles.quickBtnPlayed]}
+          onPress={() => onTogglePlayed(game.id)}
+          accessibilityRole="togglebutton"
+          accessibilityLabel={game.played === 1 ? 'Marcar como sin jugar' : 'Marcar como jugado'}
+          accessibilityState={{ checked: game.played === 1 }}
+        >
+          <Ionicons
+            name={game.played === 1 ? 'checkmark-circle' : 'checkmark-circle-outline'}
+            size={18}
+            color={game.played === 1 ? '#2ecc71' : theme.colors.textDim}
+          />
+          <Text
+            style={[styles.quickBtnText, game.played === 1 && styles.quickBtnTextPlayed]}
+            numberOfLines={1}
+          >
+            {game.played === 1 ? 'Jugado' : 'Sin jugar'}
+          </Text>
+        </Pressable>
+
+        <Pressable
+          style={[styles.quickBtn, game.favorite === 1 && styles.quickBtnFav]}
+          onPress={handleToggleFavorite}
+          accessibilityRole="togglebutton"
+          accessibilityLabel={game.favorite === 1 ? 'Quitar de favoritos' : 'Añadir a favoritos'}
+          accessibilityState={{ checked: game.favorite === 1 }}
+        >
+          <Ionicons
+            name={game.favorite === 1 ? 'heart' : 'heart-outline'}
+            size={18}
+            color={game.favorite === 1 ? '#ff4268' : theme.colors.textDim}
+          />
+          <Text
+            style={[styles.quickBtnText, game.favorite === 1 && styles.quickBtnTextFav]}
+            numberOfLines={1}
+          >
+            Favorito
+          </Text>
+        </Pressable>
+
+        <Pressable
+          style={[styles.quickBtn, game.discOnly === 1 && styles.quickBtnDisc]}
+          onPress={() => onToggleDiscOnly(game.id)}
+          accessibilityRole="togglebutton"
+          accessibilityLabel={game.discOnly === 1 ? 'Desmarcar solo disco' : 'Marcar como solo disco'}
+          accessibilityState={{ checked: game.discOnly === 1 }}
+        >
+          <Ionicons
+            name={game.discOnly === 1 ? 'disc' : 'disc-outline'}
+            size={18}
+            color={game.discOnly === 1 ? theme.colors.primary : theme.colors.textDim}
+          />
+          <Text
+            style={[styles.quickBtnText, game.discOnly === 1 && styles.quickBtnTextDisc]}
+            numberOfLines={1}
+          >
+            Solo disco
+          </Text>
+        </Pressable>
+      </View>
       <Text style={styles.swipeHint}>Desliza ← siguiente · → anterior</Text>
     </View>
   );
@@ -375,6 +441,56 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     paddingHorizontal: 16,
+  },
+  quickActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingLeft: 16,
+    paddingRight: 92,
+    marginTop: 4,
+    marginBottom: 8,
+  },
+  quickBtn: {
+    flex: 1,
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 7,
+    borderRadius: 12,
+    backgroundColor: '#111111',
+    borderWidth: 1,
+    borderColor: '#2a2a2a',
+  },
+  quickBtnPlayed: {
+    borderColor: '#2ecc71',
+    backgroundColor: 'rgba(46,204,113,0.14)',
+  },
+  quickBtnFav: {
+    borderColor: '#ff4268',
+    backgroundColor: 'rgba(255,66,104,0.14)',
+  },
+  quickBtnDisc: {
+    borderColor: theme.colors.primary,
+    backgroundColor: 'rgba(0,127,255,0.14)',
+  },
+  quickBtnText: {
+    color: theme.colors.textDim,
+    fontSize: 12,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  quickBtnTextPlayed: {
+    color: '#2ecc71',
+  },
+  quickBtnTextFav: {
+    color: '#ff4268',
+  },
+  quickBtnTextDisc: {
+    color: theme.colors.primary,
   },
   swipeHint: {
     color: theme.colors.textDim,

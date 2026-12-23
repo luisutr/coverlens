@@ -42,7 +42,7 @@ export const USER_GUIDE_SECTIONS: UserGuideSection[] = [
       'Jugado / Sin jugar / Todos: filtra tu colección según los juegos que ya has jugado o tienes pendientes.',
       'Favoritos / Solo disco: atajos para ver solo esos juegos.',
       'Ordenar: reciente, título, plataforma, año, puntuación o valor estimado.',
-      'Vista Slide: desliza ← siguiente juego, → anterior; doble toque en la portada = favorito (animación de corazón); toque simple = abrir ficha.',
+      'Vista Slide: desliza ← siguiente juego, → anterior; botones rápidos abajo para marcar Jugado, Favorito y Solo disco sin salir del carrusel; doble toque en la portada = favorito; toque simple = abrir ficha.',
       'Mantén pulsado un juego (si está disponible) o usa la ficha para eliminar desde allí.',
     ],
   },

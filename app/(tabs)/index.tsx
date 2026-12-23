@@ -21,7 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import TarjetaJuego from '../../components/TarjetaJuego';
 import CatalogSlideDeck from '../../components/CatalogSlideDeck';
 import { theme } from '../../constants/theme';
-import { GameRecord, deleteGame, getGames, initDatabase, setFavorite } from '../../database/dbConfig';
+import { GameRecord, deleteGame, getGames, initDatabase, setDiscOnly, setFavorite, setPlayed } from '../../database/dbConfig';
 import {
   type CatalogFilters,
   type CatalogSort,
@@ -215,6 +215,36 @@ export default function HomeScreen() {
           Alert.alert('Error', 'No se pudo actualizar el favorito.');
         });
         return prev.map((g) => (g.id === gameId ? { ...g, favorite: nextFav } : g));
+      });
+    },
+    []
+  );
+
+  const onToggleDiscOnlyGame = React.useCallback(
+    (gameId: number) => {
+      setGames((prev) => {
+        const game = prev.find((g) => g.id === gameId);
+        if (!game) return prev;
+        const nextVal = game.discOnly === 1 ? 0 : 1;
+        void setDiscOnly(gameId, nextVal).catch(() => {
+          Alert.alert('Error', 'No se pudo actualizar solo disco.');
+        });
+        return prev.map((g) => (g.id === gameId ? { ...g, discOnly: nextVal } : g));
+      });
+    },
+    []
+  );
+
+  const onTogglePlayedGame = React.useCallback(
+    (gameId: number) => {
+      setGames((prev) => {
+        const game = prev.find((g) => g.id === gameId);
+        if (!game) return prev;
+        const nextVal = game.played === 1 ? 0 : 1;
+        void setPlayed(gameId, nextVal).catch(() => {
+          Alert.alert('Error', 'No se pudo actualizar el estado de juego.');
+        });
+        return prev.map((g) => (g.id === gameId ? { ...g, played: nextVal } : g));
       });
     },
     []
@@ -708,6 +738,8 @@ export default function HomeScreen() {
             onIndexChange={setSlideIndex}
             onOpen={onOpenGame}
             onToggleFavorite={onToggleFavoriteGame}
+            onToggleDiscOnly={onToggleDiscOnlyGame}
+            onTogglePlayed={onTogglePlayedGame}
             igdbClientId={igdbClientId || null}
             emptyComponent={renderListEmpty()}
           />

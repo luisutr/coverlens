@@ -72,9 +72,18 @@ function CatalogSlideCardInner({
                 {game.played === 1 ? 'Jugado' : 'Sin jugar'}
               </Text>
             </View>
-            {game.favorite === 1 ? (
-              <View style={styles.favBadge}>
-                <Ionicons name="heart" size={16} color="#ff4268" />
+            {(game.discOnly === 1 || game.favorite === 1) ? (
+              <View style={styles.topRightBadges}>
+                {game.discOnly === 1 ? (
+                  <View style={styles.favBadge}>
+                    <Ionicons name="disc" size={16} color={theme.colors.primary} />
+                  </View>
+                ) : null}
+                {game.favorite === 1 ? (
+                  <View style={styles.favBadge}>
+                    <Ionicons name="heart" size={16} color="#ff4268" />
+                  </View>
+                ) : null}
               </View>
             ) : null}
           </>
@@ -154,10 +163,15 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 1,
   },
-  favBadge: {
+  topRightBadges: {
     position: 'absolute',
     top: 10,
     right: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  favBadge: {
     backgroundColor: 'rgba(0,0,0,0.55)',
     borderRadius: 14,
     padding: 6,
