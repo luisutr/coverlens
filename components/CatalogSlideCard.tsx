@@ -9,8 +9,8 @@ import { getIgdbImageRequestHeadersSync } from '../services/igdbImageRequest';
 import { pickGridCoverDisplayUri } from '../services/storage/coverThumbUrls';
 import { formatMoneyMinor } from '../services/utils/moneyFormat';
 
-/** Altura fija del área de portada: evita saltos al cambiar de slot en el carrusel. */
-export const SLIDE_COVER_HEIGHT = 300;
+/** Altura por defecto del área de portada: evita saltos al cambiar de slot en el carrusel. */
+export const SLIDE_COVER_HEIGHT = 280;
 
 type Props = {
   game: GameRecord;
@@ -20,6 +20,8 @@ type Props = {
   heartBurstFavorited?: boolean;
   /** Solo la ficha activa muestra favorito / corazón. */
   showInteractive?: boolean;
+  coverHeight?: number;
+  compact?: boolean;
 };
 
 function CatalogSlideCardInner({
@@ -29,6 +31,8 @@ function CatalogSlideCardInner({
   heartTrigger = 0,
   heartBurstFavorited = false,
   showInteractive = false,
+  coverHeight = SLIDE_COVER_HEIGHT,
+  compact = false,
 }: Props) {
   const coverUrl = pickGridCoverDisplayUri(game.coverUrl, game.coverLocalThumbUri);
   const coverHeaders = getIgdbImageRequestHeadersSync(coverUrl, igdbClientId ?? undefined);
@@ -42,8 +46,8 @@ function CatalogSlideCardInner({
   const valorLabel = formatMoneyMinor(game.valueCents ?? null, game.valueCurrency ?? null);
 
   return (
-    <View style={[styles.card, showInteractive && styles.cardActive]}>
-      <View style={styles.coverWrap}>
+    <View style={[styles.card, compact && styles.cardCompact, showInteractive && styles.cardActive]}>
+      <View style={[styles.coverWrap, { height: coverHeight, marginBottom: compact ? 8 : 12 }]}>
         {coverSource ? (
           <Image
             source={coverSource}
@@ -90,7 +94,7 @@ function CatalogSlideCardInner({
         ) : null}
       </View>
 
-      <Text style={styles.title} numberOfLines={2}>
+      <Text style={[styles.title, compact && styles.titleCompact]} numberOfLines={2}>
         {game.title}
       </Text>
       <Text style={styles.platform} numberOfLines={1}>
@@ -103,12 +107,15 @@ function CatalogSlideCardInner({
       ) : (
         <View style={styles.valueSpacer} />
       )}
-      {indexLabel ? <Text style={styles.indexLabel}>{indexLabel}</Text> : null}
-      {showInteractive ? (
-        <Text style={styles.hint}>Doble toque: favorito · Toque: abrir ficha</Text>
-      ) : (
-        <View style={styles.hintSpacer} />
-      )}
+      {indexLabel ? (
+        <Text style={[styles.indexLabel, compact && { marginTop: 4 }]}>{indexLabel}</Text>
+      ) : null}
+      {!compact &&
+        (showInteractive ? (
+          <Text style={styles.hint}>Doble toque: favorito · Toque: abrir ficha</Text>
+        ) : (
+          <View style={styles.hintSpacer} />
+        ))}
     </View>
   );
 }
@@ -125,6 +132,9 @@ const styles = StyleSheet.create({
     borderColor: '#1e1e1e',
     padding: 14,
     overflow: 'hidden',
+  },
+  cardCompact: {
+    padding: 11,
   },
   cardActive: {
     borderColor: 'rgba(0, 127, 255, 0.35)',
@@ -207,6 +217,11 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     lineHeight: 24,
     minHeight: 48,
+  },
+  titleCompact: {
+    fontSize: 16,
+    lineHeight: 21,
+    minHeight: 42,
   },
   platform: {
     color: theme.colors.primary,

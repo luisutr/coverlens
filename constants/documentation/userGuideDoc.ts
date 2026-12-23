@@ -35,8 +35,10 @@ export const USER_GUIDE_SECTIONS: UserGuideSection[] = [
     paragraphs: [
       'Lista todos tus juegos en tarjetas con portada. Toca una tarjeta para abrir la ficha del juego.',
       'Puedes alternar entre vista Grid (cuadrícula) y vista Slide (carta grande) con el icono junto al título COVERLENS, sin añadir otra fila de controles.',
+      'La barra inferior incluye el botón central redondeado Escáner para abrir el lector o la importación rápidamente desde cualquier pestaña.',
     ],
     bullets: [
+      'Resumen de la colección: pulsa el contador «N juegos» junto al buscador para ver tu progreso (jugados / sin jugar), favoritos, solo disco, estado de metadatos y el valor estimado acumulado.',
       'Buscar: filtra por texto en el título.',
       'Plataforma: filtra por consola (solo las que ya tienes en el catálogo).',
       'Jugado / Sin jugar / Todos: filtra tu colección según los juegos que ya has jugado o tienes pendientes.',

@@ -156,7 +156,7 @@ const styles = StyleSheet.create({
   wrapper: {
     position: 'relative',
     width: '92%',
-    maxWidth: 180,
+    maxWidth: 220,
     marginVertical: 8,
   },
   card: {

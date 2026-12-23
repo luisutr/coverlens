@@ -14,18 +14,18 @@ import Animated, {
 } from 'react-native-reanimated';
 import { theme } from '../constants/theme';
 import { GameRecord } from '../database/dbConfig';
-import CatalogSlideCard, { SLIDE_COVER_HEIGHT } from './CatalogSlideCard';
+import CatalogSlideCard from './CatalogSlideCard';
 
 const SWIPE_VELOCITY = 420;
-const CARD_H = SLIDE_COVER_HEIGHT + 168;
 
 function useDeckDimensions() {
-  const { width: SCREEN_W } = useWindowDimensions();
-  const CARD_W = Math.round(SCREEN_W * 0.78);
+  const { width: SCREEN_W, height: SCREEN_H } = useWindowDimensions();
+  const isTablet = SCREEN_W >= 768;
+  const CARD_W = isTablet ? Math.min(460, Math.round(SCREEN_W * 0.52)) : Math.round(SCREEN_W * 0.8);
   const CARD_GAP = 14;
   const STRIDE = CARD_W + CARD_GAP;
   const SWIPE_THRESHOLD = STRIDE * 0.2;
-  return { SCREEN_W, CARD_W, STRIDE, CARD_H, SWIPE_THRESHOLD };
+  return { SCREEN_W, SCREEN_H, isTablet, CARD_W, STRIDE, SWIPE_THRESHOLD };
 }
 const TAP_MAX_DISTANCE = 10;
 const PAN_ACTIVE_OFFSET = 10;
@@ -48,6 +48,10 @@ type CarouselSlotProps = {
   game: GameRecord;
   activeIndexSv: SharedValue<number>;
   translateX: SharedValue<number>;
+  cardHeight: number;
+  coverHeight: number;
+  cardTop: number;
+  compact: boolean;
   indexLabel?: string;
   igdbClientId?: string | null;
   heartTrigger?: number;
@@ -60,13 +64,17 @@ function CarouselSlot({
   game,
   activeIndexSv,
   translateX,
+  cardHeight,
+  coverHeight,
+  cardTop,
+  compact,
   indexLabel,
   igdbClientId,
   heartTrigger,
   heartBurstFavorited,
   showInteractive = false,
 }: CarouselSlotProps) {
-  const { SCREEN_W, CARD_W, STRIDE, CARD_H } = useDeckDimensions();
+  const { SCREEN_W, CARD_W, STRIDE } = useDeckDimensions();
 
   const slotStyle = useAnimatedStyle(() => {
     const relIndex = gameIndex - activeIndexSv.value;
@@ -78,7 +86,8 @@ function CarouselSlot({
     return {
       position: 'absolute',
       width: CARD_W,
-      height: CARD_H,
+      height: cardHeight,
+      top: cardTop,
       left: (SCREEN_W - CARD_W) / 2,
       transform: [{ translateX: offsetX }, { scale }],
       opacity,
@@ -104,6 +113,8 @@ function CarouselSlot({
         heartTrigger={heartTrigger}
         heartBurstFavorited={heartBurstFavorited}
         showInteractive={showInteractive}
+        coverHeight={coverHeight}
+        compact={compact}
       />
       <Animated.View style={[styles.sideVeil, veilStyle]} pointerEvents="none" />
     </Animated.View>
@@ -121,7 +132,8 @@ export default function CatalogSlideDeck({
   igdbClientId,
   emptyComponent,
 }: Props) {
-  const { STRIDE, CARD_H, SWIPE_THRESHOLD } = useDeckDimensions();
+  const { SCREEN_H, isTablet, STRIDE, SWIPE_THRESHOLD } = useDeckDimensions();
+  const [stageH, setStageH] = React.useState(0);
   const [heartTrigger, setHeartTrigger] = React.useState(0);
   const [heartBurstFavorited, setHeartBurstFavorited] = React.useState(false);
   const [deckIndex, setDeckIndex] = React.useState(currentIndex);
@@ -131,6 +143,15 @@ export default function CatalogSlideDeck({
   const panDidMoveSv = useSharedValue(false);
   const suppressOpenRef = React.useRef(false);
   const suppressTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const fallbackStageH = Math.max(240, SCREEN_H - 340);
+  const effectiveStageH = stageH > 0 ? stageH : fallbackStageH;
+  const maxCardH = isTablet ? 640 : 490;
+  const cardHeight = Math.max(230, Math.min(effectiveStageH - 6, maxCardH));
+  const compact = cardHeight < 370;
+  const textReserve = compact ? 142 : 184;
+  const coverHeight = Math.max(116, cardHeight - textReserve);
+  const cardTop = Math.max(0, Math.round((effectiveStageH - cardHeight) / 2));
 
   const suppressOpenBriefly = React.useCallback(() => {
     suppressOpenRef.current = true;
@@ -189,7 +210,7 @@ export default function CatalogSlideDeck({
         runOnJS(applyIndexChange)(nextIdx);
       });
     },
-    [activeIndexSv, applyIndexChange, countSv, suppressOpenBriefly, translateX]
+    [activeIndexSv, applyIndexChange, countSv, STRIDE, suppressOpenBriefly, translateX]
   );
 
   const panGesture = React.useMemo(
@@ -256,6 +277,7 @@ export default function CatalogSlideDeck({
       countSv,
       panDidMoveSv,
       suppressOpenBriefly,
+      SWIPE_THRESHOLD,
       translateX,
     ]
   );
@@ -316,6 +338,7 @@ export default function CatalogSlideDeck({
       <GestureDetector gesture={composed}>
         <View
           style={styles.carouselStage}
+          onLayout={(e) => setStageH(e.nativeEvent.layout.height)}
           accessible
           accessibilityRole="adjustable"
           accessibilityLabel={`Juego ${deckIndex + 1} de ${games.length}: ${game.title}, ${game.platform}`}
@@ -329,6 +352,10 @@ export default function CatalogSlideDeck({
               game={prevGame}
               activeIndexSv={activeIndexSv}
               translateX={translateX}
+              cardHeight={cardHeight}
+              coverHeight={coverHeight}
+              cardTop={cardTop}
+              compact={compact}
               igdbClientId={igdbClientId}
             />
           ) : null}
@@ -338,6 +365,10 @@ export default function CatalogSlideDeck({
             game={game}
             activeIndexSv={activeIndexSv}
             translateX={translateX}
+            cardHeight={cardHeight}
+            coverHeight={coverHeight}
+            cardTop={cardTop}
+            compact={compact}
             indexLabel={indexLabel}
             igdbClientId={igdbClientId}
             heartTrigger={heartTrigger}
@@ -351,6 +382,10 @@ export default function CatalogSlideDeck({
               game={nextGame}
               activeIndexSv={activeIndexSv}
               translateX={translateX}
+              cardHeight={cardHeight}
+              coverHeight={coverHeight}
+              cardTop={cardTop}
+              compact={compact}
               igdbClientId={igdbClientId}
             />
           ) : null}
@@ -425,11 +460,10 @@ export default function CatalogSlideDeck({
 const styles = StyleSheet.create({
   deck: {
     flex: 1,
-    minHeight: CARD_H + 24,
+    paddingBottom: 20,
   },
   carouselStage: {
     flex: 1,
-    minHeight: CARD_H,
     overflow: 'hidden',
   },
   sideVeil: {
@@ -446,10 +480,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingLeft: 16,
-    paddingRight: 92,
-    marginTop: 4,
-    marginBottom: 8,
+    paddingHorizontal: 16,
+    maxWidth: 520,
+    width: '100%',
+    alignSelf: 'center',
+    marginTop: 6,
+    marginBottom: 4,
   },
   quickBtn: {
     flex: 1,

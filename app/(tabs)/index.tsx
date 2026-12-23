@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   Alert,
   Animated,
+  DimensionValue,
   FlatList,
   Modal,
   Pressable,
@@ -15,6 +16,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,7 +34,10 @@ import { getApiCredentials } from '../../services/credentialsStore';
 import { uniqueCanonicalPlatforms } from '../../services/utils/platformTokens';
 import { pickGridCoverDisplayUri } from '../../services/storage/coverThumbUrls';
 import { formatMoneyMinor } from '../../services/utils/moneyFormat';
-import { VALUE_ESTIMATE_CATALOG_FOOTNOTE } from '../../constants/valueEstimateDisclaimer';
+import {
+  VALUE_ESTIMATE_CATALOG_FOOTNOTE,
+  VALUE_ESTIMATE_DISCLAIMER_FULL,
+} from '../../constants/valueEstimateDisclaimer';
 import {
   type CatalogViewMode,
   getCatalogViewMode,
@@ -58,6 +63,11 @@ export default function HomeScreen() {
   const router = useRouter();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const isTablet = windowWidth >= 768;
+  const isLargeTablet = windowWidth >= 1024;
+  const gridColumns = isLargeTablet ? 4 : isTablet ? 3 : 2;
+  const gridCellWidth = `${100 / gridColumns}%` as DimensionValue;
   const scrollY = React.useRef(new Animated.Value(0)).current;
   const flatListRef = React.useRef<FlatList<GameRecord>>(null);
 
@@ -70,6 +80,7 @@ export default function HomeScreen() {
   const [platformFilter, setPlatformFilter] = React.useState<string | null>(null);
   const [platformModalOpen, setPlatformModalOpen] = React.useState(false);
   const [sortMenuOpen, setSortMenuOpen] = React.useState(false);
+  const [summaryModalOpen, setSummaryModalOpen] = React.useState(false);
   const [onlyFavorite, setOnlyFavorite] = React.useState(false);
   const [onlyDiscOnly, setOnlyDiscOnly] = React.useState(false);
   const [playedFilter, setPlayedFilter] = React.useState<PlayedFilter>('all');
@@ -79,6 +90,7 @@ export default function HomeScreen() {
   const [viewMode, setViewMode] = React.useState<CatalogViewMode>('grid');
   const [slideIndex, setSlideIndex] = React.useState(0);
   const [largeText, setLargeText] = React.useState(false);
+  const compactSlideHeader = !isTablet && viewMode === 'slide';
 
   useFocusEffect(
     React.useCallback(() => {
@@ -253,6 +265,25 @@ export default function HomeScreen() {
   const resolved = games.filter((g) => g.metadataStatus === 'resolved').length;
   const partial = games.filter((g) => g.metadataStatus === 'partial').length;
   const errors = games.filter((g) => g.metadataStatus === 'error').length;
+  const favCount = React.useMemo(() => games.filter((g) => g.favorite === 1).length, [games]);
+  const discCount = React.useMemo(() => games.filter((g) => g.discOnly === 1).length, [games]);
+  const pendingOrErrorCount = Math.max(0, games.length - resolved - partial);
+
+  const { valuedCount, formattedValueTotals } = React.useMemo(() => {
+    const byCurrency = new Map<string, number>();
+    let count = 0;
+    for (const g of games) {
+      if (g.valueCents != null && g.valueCents > 0) {
+        count += 1;
+        const cur = (g.valueCurrency?.trim() || 'EUR').toUpperCase();
+        byCurrency.set(cur, (byCurrency.get(cur) ?? 0) + g.valueCents);
+      }
+    }
+    const totals = Array.from(byCurrency.entries())
+      .map(([cur, cents]) => formatMoneyMinor(cents, cur))
+      .filter((s): s is string => Boolean(s));
+    return { valuedCount: count, formattedValueTotals: totals };
+  }, [games]);
 
   const listData = games.length === 0 ? [] : displayedGames;
 
@@ -280,18 +311,15 @@ export default function HomeScreen() {
   const listHeaderPaddingTop =
     games.length > 0 ? insets.top + STICKY_FILTER_BAR_BODY : insets.top + 8;
 
-  const hasAnyValueEstimate = React.useMemo(
-    () => games.some((g) => g.valueCents != null && g.valueCents > 0),
-    [games]
-  );
+  const hasAnyValueEstimate = valuedCount > 0;
 
   const listHeader = React.useMemo(
     () => (
       <View style={[styles.listHeader, { paddingTop: listHeaderPaddingTop }]}>
-        <View style={styles.brandRow}>
+        <View style={[styles.brandRow, compactSlideHeader && styles.brandRowCompact]}>
           <Image
             source={require('../../assets/images/icon.png')}
-            style={styles.brandIcon}
+            style={[styles.brandIcon, compactSlideHeader && styles.brandIconCompact]}
             contentFit="cover"
             accessibilityIgnoresInvertColors
           />
@@ -299,13 +327,18 @@ export default function HomeScreen() {
             <Text
               style={[
                 styles.brandTitle,
+                compactSlideHeader && styles.brandTitleCompact,
                 fontsLoaded ? { fontFamily: 'Orbitron_900Black' } : { fontWeight: '900' },
               ]}
               accessibilityRole="header"
             >
               COVERLENS
             </Text>
-            <Text style={[styles.brandTagline, largeText && { fontSize: 14.5 }]}>Tu colección en la mano</Text>
+            {!compactSlideHeader ? (
+              <Text style={[styles.brandTagline, largeText && { fontSize: 14.5 }]}>
+                Tu colección en la mano
+              </Text>
+            ) : null}
           </View>
           <Pressable
             style={styles.viewModeToggle}
@@ -347,10 +380,19 @@ export default function HomeScreen() {
               </TouchableOpacity>
             ) : null}
           </View>
-          <View style={styles.countBadge} accessibilityLabel={`${games.length} juegos en el catálogo`}>
-            <Text style={styles.countBadgeNum}>{games.length}</Text>
+          <TouchableOpacity
+            style={styles.countBadge}
+            onPress={() => setSummaryModalOpen(true)}
+            activeOpacity={0.78}
+            accessibilityRole="button"
+            accessibilityLabel={`${games.length} juegos en el catálogo. Pulsa para ver el resumen de la colección`}
+          >
+            <View style={styles.countBadgeTop}>
+              <Text style={styles.countBadgeNum}>{games.length}</Text>
+              <Ionicons name="information-circle-outline" size={13} color={theme.colors.primary} />
+            </View>
             <Text style={styles.countBadgeLbl}>juegos</Text>
-          </View>
+          </TouchableOpacity>
         </View>
 
         {displayedGames.length !== games.length && games.length > 0 ? (
@@ -359,7 +401,7 @@ export default function HomeScreen() {
           </Text>
         ) : null}
 
-        {(resolved > 0 || partial > 0 || errors > 0) && games.length > 0 ? (
+        {isTablet && games.length > 0 ? (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -383,10 +425,18 @@ export default function HomeScreen() {
                 <Text style={[styles.statLabel, largeText && { fontSize: 13.5 }]}>error</Text>
               </View>
             )}
+            <View style={[styles.statChip, styles.statChipGreen]}>
+              <Text style={[styles.statNumber, { color: '#2ecc71' }]}>{playedCount}</Text>
+              <Text style={[styles.statLabel, largeText && { fontSize: 13.5 }]}>Jugados</Text>
+            </View>
+            <View style={[styles.statChip, styles.statChipYellow]}>
+              <Text style={[styles.statNumber, { color: '#f39c12' }]}>{unplayedCount}</Text>
+              <Text style={[styles.statLabel, largeText && { fontSize: 13.5 }]}>Sin jugar</Text>
+            </View>
           </ScrollView>
         ) : null}
 
-        {hasAnyValueEstimate ? (
+        {isTablet && hasAnyValueEstimate ? (
           <Text style={[styles.valueCatalogFootnote, largeText && { fontSize: 13.5, lineHeight: 19 }]}>
             {VALUE_ESTIMATE_CATALOG_FOOTNOTE}
           </Text>
@@ -401,11 +451,15 @@ export default function HomeScreen() {
       resolved,
       partial,
       errors,
+      playedCount,
+      unplayedCount,
       fontsLoaded,
       hasAnyValueEstimate,
       viewMode,
       onToggleViewMode,
       largeText,
+      isTablet,
+      compactSlideHeader,
     ]
   );
 
@@ -690,17 +744,172 @@ export default function HomeScreen() {
         </View>
       </Modal>
 
+      <Modal
+        visible={summaryModalOpen}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setSummaryModalOpen(false)}
+      >
+        <View style={styles.platformModalRoot}>
+          <Pressable style={styles.platformModalBackdrop} onPress={() => setSummaryModalOpen(false)} />
+          <View
+            style={[
+              styles.summaryModalSheet,
+              { paddingBottom: Math.max(insets.bottom, 20) },
+            ]}
+          >
+            <View style={styles.platformModalHandle} />
+            <View style={styles.summaryHeader}>
+              <Text style={styles.summaryTitle}>Resumen de tu colección</Text>
+              <Text style={styles.summarySubtitle}>
+                {games.length} juego{games.length === 1 ? '' : 's'} guardados
+              </Text>
+            </View>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.summaryScrollContent}
+            >
+              <Text style={styles.summarySectionLabel}>Progreso de juego</Text>
+              <View style={styles.summaryCardRow}>
+                <TouchableOpacity
+                  style={[styles.summaryStatCard, styles.summaryCardGreen]}
+                  onPress={() => {
+                    setPlayedFilter('played');
+                    setSummaryModalOpen(false);
+                  }}
+                  activeOpacity={0.78}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Filtrar por ${playedCount} juegos jugados`}
+                >
+                  <Ionicons name="checkmark-circle" size={20} color="#2ecc71" />
+                  <Text style={[styles.summaryStatNum, { color: '#2ecc71' }]}>{playedCount}</Text>
+                  <Text style={styles.summaryStatLbl}>Jugados</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.summaryStatCard, styles.summaryCardYellow]}
+                  onPress={() => {
+                    setPlayedFilter('unplayed');
+                    setSummaryModalOpen(false);
+                  }}
+                  activeOpacity={0.78}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Filtrar por ${unplayedCount} juegos sin jugar`}
+                >
+                  <Ionicons name="time-outline" size={20} color="#f39c12" />
+                  <Text style={[styles.summaryStatNum, { color: '#f39c12' }]}>{unplayedCount}</Text>
+                  <Text style={styles.summaryStatLbl}>Sin jugar</Text>
+                </TouchableOpacity>
+              </View>
+
+              <Text style={styles.summarySectionLabel}>Marcas rápidas</Text>
+              <View style={styles.summaryCardRow}>
+                <TouchableOpacity
+                  style={[styles.summaryStatCard, styles.summaryCardPink]}
+                  onPress={() => {
+                    setOnlyFavorite(true);
+                    setSummaryModalOpen(false);
+                  }}
+                  activeOpacity={0.78}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Filtrar por ${favCount} favoritos`}
+                >
+                  <Ionicons name="heart" size={20} color="#ff4268" />
+                  <Text style={[styles.summaryStatNum, { color: '#ff4268' }]}>{favCount}</Text>
+                  <Text style={styles.summaryStatLbl}>Favoritos</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.summaryStatCard, styles.summaryCardBlue]}
+                  onPress={() => {
+                    setOnlyDiscOnly(true);
+                    setSummaryModalOpen(false);
+                  }}
+                  activeOpacity={0.78}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Filtrar por ${discCount} juegos solo disco`}
+                >
+                  <Ionicons name="disc" size={20} color={theme.colors.primary} />
+                  <Text style={[styles.summaryStatNum, { color: theme.colors.primary }]}>
+                    {discCount}
+                  </Text>
+                  <Text style={styles.summaryStatLbl}>Solo disco</Text>
+                </TouchableOpacity>
+              </View>
+
+              <Text style={styles.summarySectionLabel}>Estado de las fichas</Text>
+              <View style={styles.summaryMetaList}>
+                <View style={styles.summaryMetaRow}>
+                  <Text style={styles.summaryMetaLabel}>Completas (OK)</Text>
+                  <Text style={[styles.summaryMetaValue, { color: '#2ecc71' }]}>{resolved}</Text>
+                </View>
+                <View style={styles.summaryMetaRow}>
+                  <Text style={styles.summaryMetaLabel}>Parciales (faltan datos)</Text>
+                  <Text style={[styles.summaryMetaValue, { color: '#f39c12' }]}>{partial}</Text>
+                </View>
+                <View style={[styles.summaryMetaRow, styles.summaryMetaRowLast]}>
+                  <Text style={styles.summaryMetaLabel}>Pendientes o sin datos</Text>
+                  <Text
+                    style={[
+                      styles.summaryMetaValue,
+                      { color: pendingOrErrorCount > 0 ? '#ff6b6b' : theme.colors.textDim },
+                    ]}
+                  >
+                    {pendingOrErrorCount}
+                  </Text>
+                </View>
+              </View>
+
+              <Text style={styles.summarySectionLabel}>Valor estimado acumulado</Text>
+              <View style={styles.summaryValueBox}>
+                <Text style={styles.summaryValueTotal}>
+                  {formattedValueTotals.length > 0
+                    ? formattedValueTotals.map((t) => `est. ${t}`).join(' + ')
+                    : 'Sin importes calculados'}
+                </Text>
+                <Text style={styles.summaryValueSub}>
+                  {valuedCount} de {games.length} juegos con valor orientativo
+                </Text>
+                <Text style={styles.summaryValueFootnote}>{VALUE_ESTIMATE_CATALOG_FOOTNOTE}</Text>
+                <TouchableOpacity
+                  style={styles.summaryInfoLink}
+                  onPress={() =>
+                    Alert.alert('Valor estimado', VALUE_ESTIMATE_DISCLAIMER_FULL, [
+                      { text: 'Entendido' },
+                    ])
+                  }
+                  accessibilityRole="button"
+                >
+                  <Ionicons name="information-circle-outline" size={16} color={theme.colors.primary} />
+                  <Text style={styles.summaryInfoLinkText}>
+                    Más información sobre las estimaciones
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
+            <TouchableOpacity
+              style={styles.summaryCloseBtn}
+              onPress={() => setSummaryModalOpen(false)}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Cerrar resumen"
+            >
+              <Text style={styles.summaryCloseBtnText}>Cerrar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
       {viewMode === 'grid' ? (
         <Animated.FlatList
+          key={`grid-${gridColumns}`}
           ref={flatListRef}
           style={styles.gameList}
           data={listData}
-          extraData={largeText}
+          extraData={`${largeText}-${gridColumns}`}
           keyExtractor={(item) => String(item.id)}
-          numColumns={2}
+          numColumns={gridColumns}
           ListHeaderComponent={listHeader}
           renderItem={({ item }) => (
-            <View style={styles.gridCell}>
+            <View style={[styles.gridCell, { width: gridCellWidth }]}>
               <TarjetaJuego
                 id={item.id}
                 titulo={item.title}
@@ -753,17 +962,6 @@ export default function HomeScreen() {
           </Animated.View>
         </View>
       ) : null}
-
-      <TouchableOpacity
-        style={[styles.fab, { bottom: 24 + Math.max(insets.bottom, 8), zIndex: 30 }]}
-        activeOpacity={0.7}
-        onPress={() => router.push('/escaner')}
-        accessibilityRole="button"
-        accessibilityLabel="Abrir escáner"
-        accessibilityHint="Abre la pantalla para escanear códigos de barras"
-      >
-        <Ionicons name="barcode-outline" size={30} color="#ffffff" />
-      </TouchableOpacity>
     </View>
   );
 }
@@ -936,6 +1134,10 @@ const styles = StyleSheet.create({
     gap: 12,
     marginBottom: 12,
   },
+  brandRowCompact: {
+    marginBottom: 8,
+    gap: 10,
+  },
   viewModeToggle: {
     marginLeft: 'auto',
     width: 40,
@@ -957,6 +1159,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(0, 127, 255, 0.35)',
   },
+  brandIconCompact: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+  },
   brandTextCol: {
     flex: 1,
     minWidth: 0,
@@ -968,6 +1175,9 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(0, 127, 255, 0.75)',
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 10,
+  },
+  brandTitleCompact: {
+    fontSize: 19,
   },
   brandTagline: {
     marginTop: 2,
@@ -1007,13 +1217,18 @@ const styles = StyleSheet.create({
   countBadge: {
     alignItems: 'center',
     justifyContent: 'center',
-    minWidth: 56,
-    paddingVertical: 8,
+    minWidth: 62,
+    paddingVertical: 7,
     paddingHorizontal: 10,
     backgroundColor: 'rgba(0, 127, 255, 0.12)',
     borderRadius: 10,
     borderWidth: 1,
     borderColor: 'rgba(0, 127, 255, 0.35)',
+  },
+  countBadgeTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
   },
   countBadgeNum: {
     color: theme.colors.primary,
@@ -1070,7 +1285,7 @@ const styles = StyleSheet.create({
   },
   gameList: { flex: 1 },
   gridList: {
-    paddingBottom: 100,
+    paddingBottom: 36,
   },
   gridListEmpty: {
     flexGrow: 1,
@@ -1101,20 +1316,155 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 20,
   },
-  fab: {
-    position: 'absolute',
-    right: 20,
+  summaryModalSheet: {
+    backgroundColor: '#121212',
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    borderWidth: 1,
+    borderColor: '#2a2a2a',
+    borderBottomWidth: 0,
+    maxHeight: '86%',
+    paddingHorizontal: 16,
+  },
+  summaryHeader: {
+    marginBottom: 10,
+  },
+  summaryTitle: {
+    color: theme.colors.textLight,
+    fontSize: 19,
+    fontWeight: '800',
+  },
+  summarySubtitle: {
+    color: theme.colors.textDim,
+    fontSize: 13,
+    marginTop: 2,
+  },
+  summaryScrollContent: {
+    paddingBottom: 12,
+  },
+  summarySectionLabel: {
+    color: theme.colors.textDim,
+    fontSize: 11.5,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.7,
+    marginTop: 14,
+    marginBottom: 8,
+  },
+  summaryCardRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  summaryStatCard: {
+    flex: 1,
+    backgroundColor: '#181b22',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#262b36',
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    gap: 4,
+  },
+  summaryCardGreen: {
+    borderColor: 'rgba(46, 204, 113, 0.35)',
+    backgroundColor: 'rgba(46, 204, 113, 0.08)',
+  },
+  summaryCardYellow: {
+    borderColor: 'rgba(243, 156, 18, 0.35)',
+    backgroundColor: 'rgba(243, 156, 18, 0.08)',
+  },
+  summaryCardPink: {
+    borderColor: 'rgba(255, 66, 104, 0.35)',
+    backgroundColor: 'rgba(255, 66, 104, 0.08)',
+  },
+  summaryCardBlue: {
+    borderColor: 'rgba(0, 127, 255, 0.35)',
+    backgroundColor: 'rgba(0, 127, 255, 0.08)',
+  },
+  summaryStatNum: {
+    fontSize: 22,
+    fontWeight: '800',
+  },
+  summaryStatLbl: {
+    color: theme.colors.textLight,
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  summaryMetaList: {
+    backgroundColor: '#181b22',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#262b36',
+    paddingHorizontal: 14,
+  },
+  summaryMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: '#232833',
+  },
+  summaryMetaRowLast: {
+    borderBottomWidth: 0,
+  },
+  summaryMetaLabel: {
+    color: theme.colors.textLight,
+    fontSize: 14,
+  },
+  summaryMetaValue: {
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  summaryValueBox: {
+    backgroundColor: '#181b22',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#262b36',
+    padding: 14,
+    gap: 5,
+  },
+  summaryValueTotal: {
+    color: '#9acd32',
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  summaryValueSub: {
+    color: theme.colors.textLight,
+    fontSize: 13,
+  },
+  summaryValueFootnote: {
+    color: theme.colors.textDim,
+    fontSize: 12,
+    lineHeight: 17,
+    fontStyle: 'italic',
+    marginTop: 2,
+  },
+  summaryInfoLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 6,
+    alignSelf: 'flex-start',
+  },
+  summaryInfoLinkText: {
+    color: theme.colors.primary,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  summaryCloseBtn: {
+    marginTop: 10,
     backgroundColor: theme.colors.primary,
-    width: 65,
-    height: 65,
-    borderRadius: 35,
+    borderRadius: 12,
+    paddingVertical: 13,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: theme.colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.5,
-    shadowRadius: 5,
-    elevation: 8,
+  },
+  summaryCloseBtnText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '700',
   },
   platformModalRoot: {
     flex: 1,
