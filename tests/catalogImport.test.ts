@@ -87,4 +87,18 @@ describe('parseCatalogImportJson', () => {
     const r = parseCatalogImportJson(json);
     expect(r.rows[0]!.coverUrl).toBeNull();
   });
+
+  it('conserva played=1 y usa played=0 por defecto al importar JSON CoverLens', () => {
+    const json = JSON.stringify({
+      app: 'CoverLens',
+      formatVersion: 4,
+      items: [
+        { title: 'Played Game', platform: 'PS4', played: 1 },
+        { title: 'Unplayed Game', platform: 'PS4' },
+      ],
+    });
+    const r = parseCatalogImportJson(json);
+    expect(r.rows[0]!.played).toBe(1);
+    expect(r.rows[1]!.played).toBe(0);
+  });
 });

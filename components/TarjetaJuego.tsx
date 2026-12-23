@@ -27,6 +27,7 @@ interface TarjetaJuegoProps {
   metadataStatus?: 'pending' | 'resolved' | 'partial' | 'error';
   favorito?: boolean;
   soloDisco?: boolean;
+  jugado?: boolean;
   /** Texto ya formateado (ej. importe + moneda) */
   valorLabel?: string | null;
   /** Client ID de Twitch/IGDB (Ajustes): necesario para cargar imágenes del CDN de IGDB */
@@ -45,6 +46,7 @@ export default function TarjetaJuego({
   metadataStatus = 'pending',
   favorito = false,
   soloDisco = false,
+  jugado = false,
   valorLabel = null,
   igdbClientId = null,
   largeText = false,
@@ -110,11 +112,16 @@ export default function TarjetaJuego({
         <View style={styles.footer}>
           <View style={styles.statusPill}>
             <View style={[styles.dot, { backgroundColor: STATUS_COLOR[metadataStatus] ?? '#aaa' }]} />
-            <Text style={[styles.statusText, largeText && styles.statusTextLarge]}>
+            <Text style={[styles.statusText, largeText && styles.statusTextLarge]} numberOfLines={1}>
               {STATUS_LABEL[metadataStatus] ?? metadataStatus}
             </Text>
           </View>
           <View style={styles.badges}>
+            <Ionicons
+              name={jugado ? 'checkmark-circle' : 'checkmark-circle-outline'}
+              size={14}
+              color={jugado ? '#2ecc71' : theme.colors.textDim}
+            />
             <Ionicons
               name={favorito ? 'heart' : 'heart-outline'}
               size={14}
@@ -227,6 +234,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     flex: 1,
+    minWidth: 0,
   },
   dot: {
     width: 6,
@@ -238,6 +246,7 @@ const styles = StyleSheet.create({
     fontSize: 9.5,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+    flexShrink: 1,
   },
   statusTextLarge: {
     fontSize: 10.5,

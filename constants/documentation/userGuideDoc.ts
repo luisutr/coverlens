@@ -39,6 +39,7 @@ export const USER_GUIDE_SECTIONS: UserGuideSection[] = [
     bullets: [
       'Buscar: filtra por texto en el título.',
       'Plataforma: filtra por consola (solo las que ya tienes en el catálogo).',
+      'Jugado / Sin jugar / Todos: filtra tu colección según los juegos que ya has jugado o tienes pendientes.',
       'Favoritos / Solo disco: atajos para ver solo esos juegos.',
       'Ordenar: reciente, título, plataforma, año, puntuación o valor estimado.',
       'Vista Slide: desliza ← siguiente juego, → anterior; doble toque en la portada = favorito (animación de corazón); toque simple = abrir ficha.',
@@ -78,7 +79,7 @@ export const USER_GUIDE_SECTIONS: UserGuideSection[] = [
       'Completar metadatos: ejecuta la cadena de fuentes de metadatos y luego la de portadas (según Ajustes).',
       'Actualizar portada: solo busca imagen, sin cambiar el resto de campos.',
       'Actualizar valor: prueba las fuentes de cotización activas (CoverLens integrado, PriceCharting, eBay…).',
-      'Favorito y Solo disco: marcas rápidas en la ficha.',
+      'Favorito, Solo disco y Jugado / Sin jugar: marcas rápidas en la ficha.',
       'Estado de la ficha (Pendiente / Parcial / Completa / Sin datos): indica si faltan portada o datos de texto; no es un error grave, solo guía para completar.',
     ],
   },

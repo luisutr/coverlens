@@ -30,6 +30,7 @@ const mockState = vi.hoisted(() => {
           lastError: null,
           favorite: 0,
           discOnly: 0,
+          played: 0,
           valueCents: null,
           valueCurrency: null,
           valueSource: null,
@@ -65,7 +66,7 @@ vi.mock('expo-sharing', () => ({
   shareAsync: vi.fn(async () => {}),
 }));
 
-import { exportCatalogAsJson, initDatabase } from '../database/dbConfig';
+import { exportCatalogAsJson, initDatabase, setPlayed } from '../database/dbConfig';
 
 describe('dbConfig integration-like', () => {
   beforeEach(() => {
@@ -78,7 +79,14 @@ describe('dbConfig integration-like', () => {
     const executedQueries = (mockState.execAsync.mock.calls as unknown[]).map((call) => String((call as unknown[])[0]));
     expect(executedQueries.some((q) => q.includes('CREATE TABLE IF NOT EXISTS games'))).toBe(true);
     expect(executedQueries.some((q) => q.includes('ALTER TABLE games ADD COLUMN barcode'))).toBe(true);
+    expect(executedQueries.some((q) => q.includes('ALTER TABLE games ADD COLUMN played'))).toBe(true);
     expect(executedQueries.some((q) => q.includes('idx_games_barcode_unique'))).toBe(true);
+    expect(executedQueries.some((q) => q.includes('idx_games_played'))).toBe(true);
+  });
+
+  it('actualiza el campo played con setPlayed', async () => {
+    await setPlayed(1, 1);
+    expect(mockState.runAsync).toHaveBeenCalledWith('UPDATE games SET played = ? WHERE id = ?', 1, 1);
   });
 
   it('exporta payload JSON en ruta cache', async () => {

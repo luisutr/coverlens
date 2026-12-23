@@ -25,6 +25,7 @@ import { GameRecord, deleteGame, getGames, initDatabase, setFavorite } from '../
 import {
   type CatalogFilters,
   type CatalogSort,
+  type PlayedFilter,
   filterAndSortGames,
 } from '../../services/catalogDisplay';
 import { getApiCredentials } from '../../services/credentialsStore';
@@ -71,6 +72,8 @@ export default function HomeScreen() {
   const [sortMenuOpen, setSortMenuOpen] = React.useState(false);
   const [onlyFavorite, setOnlyFavorite] = React.useState(false);
   const [onlyDiscOnly, setOnlyDiscOnly] = React.useState(false);
+  const [playedFilter, setPlayedFilter] = React.useState<PlayedFilter>('all');
+  const [playedModalOpen, setPlayedModalOpen] = React.useState(false);
   const [sort, setSort] = React.useState<CatalogSort>('added_desc');
   const [igdbClientId, setIgdbClientId] = React.useState<string>('');
   const [viewMode, setViewMode] = React.useState<CatalogViewMode>('grid');
@@ -104,8 +107,9 @@ export default function HomeScreen() {
       platform: platformFilter,
       onlyFavorite,
       onlyDiscOnly,
+      playedFilter,
     }),
-    [search, platformFilter, onlyFavorite, onlyDiscOnly]
+    [search, platformFilter, onlyFavorite, onlyDiscOnly, playedFilter]
   );
 
   const displayedGames = React.useMemo(
@@ -113,12 +117,15 @@ export default function HomeScreen() {
     [games, filters, sort]
   );
 
+  const playedCount = React.useMemo(() => games.filter((g) => g.played === 1).length, [games]);
+  const unplayedCount = games.length - playedCount;
+
   React.useEffect(() => {
     setSlideIndex((i) => {
       if (displayedGames.length === 0) return 0;
       return Math.min(i, displayedGames.length - 1);
     });
-  }, [displayedGames.length, search, platformFilter, onlyFavorite, onlyDiscOnly, sort]);
+  }, [displayedGames.length, search, platformFilter, onlyFavorite, onlyDiscOnly, playedFilter, sort]);
 
   React.useEffect(() => {
     const unsubscribe = navigation.addListener('tabPress' as never, () => {
@@ -404,6 +411,48 @@ export default function HomeScreen() {
           <Ionicons name="chevron-down" size={14} color={theme.colors.textDim} />
         </TouchableOpacity>
         <TouchableOpacity
+          style={[
+            styles.chip,
+            playedFilter === 'played' && styles.chipPlayedOn,
+            playedFilter === 'unplayed' && styles.chipUnplayedOn,
+          ]}
+          onPress={() => setPlayedModalOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`Filtrar por jugados o sin jugar. Actual: ${
+            playedFilter === 'played' ? 'Jugados' : playedFilter === 'unplayed' ? 'Sin jugar' : 'Todos'
+          }`}
+        >
+          <Ionicons
+            name={
+              playedFilter === 'played'
+                ? 'checkmark-circle'
+                : playedFilter === 'unplayed'
+                  ? 'time-outline'
+                  : 'checkmark-circle-outline'
+            }
+            size={15}
+            color={
+              playedFilter === 'played'
+                ? '#2ecc71'
+                : playedFilter === 'unplayed'
+                  ? '#f39c12'
+                  : theme.colors.textDim
+            }
+          />
+          <Text
+            style={[
+              styles.chipText,
+              playedFilter === 'played' && styles.chipTextPlayedOn,
+              playedFilter === 'unplayed' && styles.chipTextUnplayedOn,
+              largeText && { fontSize: 14.5 },
+            ]}
+            numberOfLines={1}
+          >
+            {playedFilter === 'played' ? 'Jugados' : playedFilter === 'unplayed' ? 'Sin jugar' : 'Jugado'}
+          </Text>
+          <Ionicons name="chevron-down" size={14} color={theme.colors.textDim} />
+        </TouchableOpacity>
+        <TouchableOpacity
           style={[styles.chipIconOnly, onlyFavorite && styles.chipOn]}
           onPress={() => setOnlyFavorite((v) => !v)}
           accessibilityRole="button"
@@ -516,6 +565,60 @@ export default function HomeScreen() {
       </Modal>
 
       <Modal
+        visible={playedModalOpen}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setPlayedModalOpen(false)}
+      >
+        <View style={styles.platformModalRoot}>
+          <Pressable style={styles.platformModalBackdrop} onPress={() => setPlayedModalOpen(false)} />
+          <View style={styles.sortMenuSheet}>
+            <View style={styles.platformModalHandle} />
+            <Text style={styles.platformModalTitle}>Estado de juego</Text>
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              style={styles.sortMenuScroll}
+              contentContainerStyle={styles.sortMenuScrollContent}
+            >
+              {(
+                [
+                  { key: 'all', label: 'Todos', count: games.length, icon: 'apps-outline', color: theme.colors.textDim },
+                  { key: 'played', label: 'Jugados', count: playedCount, icon: 'checkmark-circle', color: '#2ecc71' },
+                  { key: 'unplayed', label: 'Sin jugar', count: unplayedCount, icon: 'time-outline', color: '#f39c12' },
+                ] as const
+              ).map((o) => (
+                <TouchableOpacity
+                  key={o.key}
+                  style={[styles.sortOptionRow, playedFilter === o.key && styles.sortOptionRowSelected]}
+                  onPress={() => {
+                    setPlayedFilter(o.key);
+                    setPlayedModalOpen(false);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: playedFilter === o.key }}
+                >
+                  <View style={styles.playedOptionLeft}>
+                    <Ionicons name={o.icon} size={20} color={o.color} />
+                    <Text
+                      style={[
+                        styles.sortOptionText,
+                        playedFilter === o.key && styles.sortOptionTextSelected,
+                      ]}
+                    >
+                      {o.label} ({o.count})
+                    </Text>
+                  </View>
+                  {playedFilter === o.key ? (
+                    <Ionicons name="checkmark-circle" size={22} color={theme.colors.primary} />
+                  ) : null}
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
         visible={sortMenuOpen}
         animationType="slide"
         transparent
@@ -576,6 +679,7 @@ export default function HomeScreen() {
                 metadataStatus={item.metadataStatus}
                 favorito={item.favorite === 1}
                 soloDisco={item.discOnly === 1}
+                jugado={item.played === 1}
                 valorLabel={formatMoneyMinor(item.valueCents ?? null, item.valueCurrency ?? null)}
                 igdbClientId={igdbClientId || null}
                 largeText={largeText}
@@ -700,6 +804,14 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.primary,
     backgroundColor: 'rgba(0,127,255,0.18)',
   },
+  chipPlayedOn: {
+    borderColor: '#2ecc71',
+    backgroundColor: 'rgba(46,204,113,0.16)',
+  },
+  chipUnplayedOn: {
+    borderColor: '#f39c12',
+    backgroundColor: 'rgba(243,156,18,0.16)',
+  },
   chipText: {
     color: theme.colors.textDim,
     fontSize: 13,
@@ -708,6 +820,17 @@ const styles = StyleSheet.create({
   },
   chipTextOn: {
     color: theme.colors.primary,
+  },
+  chipTextPlayedOn: {
+    color: '#2ecc71',
+  },
+  chipTextUnplayedOn: {
+    color: '#f39c12',
+  },
+  playedOptionLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
   chipIconOnly: {
     alignItems: 'center',

@@ -27,6 +27,7 @@ export type GameRecord = {
   lastError: string | null;
   favorite: number;
   discOnly: number;
+  played: number;
   /** Precio en unidades menores (p. ej. céntimos) según valueCurrency */
   valueCents: number | null;
   valueCurrency: string | null;
@@ -63,6 +64,7 @@ export async function initDatabase() {
       lastError TEXT,
       favorite INTEGER NOT NULL DEFAULT 0,
       discOnly INTEGER NOT NULL DEFAULT 0,
+      played INTEGER NOT NULL DEFAULT 0,
       createdAt TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
@@ -85,6 +87,7 @@ export async function initDatabase() {
   if (!cols.has('valueUpdatedAt'))  await db.execAsync('ALTER TABLE games ADD COLUMN valueUpdatedAt TEXT;');
   if (!cols.has('coverLocalThumbUri')) await db.execAsync('ALTER TABLE games ADD COLUMN coverLocalThumbUri TEXT;');
   if (!cols.has('headerImageUrl')) await db.execAsync('ALTER TABLE games ADD COLUMN headerImageUrl TEXT;');
+  if (!cols.has('played')) await db.execAsync('ALTER TABLE games ADD COLUMN played INTEGER NOT NULL DEFAULT 0;');
 
   // Limpiar duplicados de barcode
   await db.execAsync(`
@@ -105,6 +108,7 @@ export async function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_games_release_year ON games(releaseYear);
     CREATE INDEX IF NOT EXISTS idx_games_value_cents ON games(valueCents);
     CREATE INDEX IF NOT EXISTS idx_games_favorite ON games(favorite);
+    CREATE INDEX IF NOT EXISTS idx_games_played ON games(played);
   `);
 }
 
@@ -127,6 +131,7 @@ export type NewGameInput = {
   lastError?: string | null;
   favorite?: 0 | 1;
   discOnly?: 0 | 1;
+  played?: 0 | 1;
   valueCents?: number | null;
   valueCurrency?: string | null;
   valueSource?: ValueSource | null;
@@ -139,9 +144,9 @@ export async function addGame(input: NewGameInput): Promise<number> {
   const result = await db.runAsync(
     `INSERT INTO games (
       title, barcode, platform, version, releaseYear, genre, developer, publisher,
-      description, rating, franchise, coverUrl, headerImageUrl, metadataStatus, metadataSource, lastError, favorite, discOnly,
+      description, rating, franchise, coverUrl, headerImageUrl, metadataStatus, metadataSource, lastError, favorite, discOnly, played,
       valueCents, valueCurrency, valueSource, valueUpdatedAt
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     input.title, input.barcode ?? null, input.platform,
     input.version ?? null, input.releaseYear ?? null,
     input.genre ?? null, input.developer ?? null, input.publisher ?? null,
@@ -149,7 +154,7 @@ export async function addGame(input: NewGameInput): Promise<number> {
     input.coverUrl ?? null,
     input.headerImageUrl ?? null,
     input.metadataStatus ?? 'pending', input.metadataSource ?? null, input.lastError ?? null,
-    input.favorite ?? 0, input.discOnly ?? 0,
+    input.favorite ?? 0, input.discOnly ?? 0, input.played ?? 0,
     input.valueCents ?? null,
     input.valueCurrency ?? null,
     input.valueSource ?? null,
@@ -181,6 +186,11 @@ export async function setFavorite(gameId: number, value: 0 | 1) {
 export async function setDiscOnly(gameId: number, value: 0 | 1) {
   const db = await getDb();
   await db.runAsync('UPDATE games SET discOnly = ? WHERE id = ?', value, gameId);
+}
+
+export async function setPlayed(gameId: number, value: 0 | 1) {
+  const db = await getDb();
+  await db.runAsync('UPDATE games SET played = ? WHERE id = ?', value, gameId);
 }
 
 export async function updateGameValueEstimate(
@@ -404,8 +414,8 @@ export async function importCatalogRows(
       const result = await db.runAsync(
         `INSERT INTO games (
           title, barcode, platform, version, releaseYear, genre, developer, publisher,
-          description, rating, franchise, coverUrl, headerImageUrl, metadataStatus, metadataSource, lastError, favorite, discOnly
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          description, rating, franchise, coverUrl, headerImageUrl, metadataStatus, metadataSource, lastError, favorite, discOnly, played
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         title,
         input.barcode ?? null,
         platform,
@@ -423,7 +433,8 @@ export async function importCatalogRows(
         input.metadataSource ?? null,
         input.lastError ?? null,
         input.favorite ?? 0,
-        input.discOnly ?? 0
+        input.discOnly ?? 0,
+        input.played ?? 0
       );
       newThumbnails.push({ id: result.lastInsertRowId, coverUrl: input.coverUrl ?? null });
     }

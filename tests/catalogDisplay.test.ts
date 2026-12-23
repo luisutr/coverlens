@@ -21,6 +21,7 @@ function base(over: Partial<GameRecord> & Pick<GameRecord, 'id' | 'title' | 'pla
     lastError: null,
     favorite: 0,
     discOnly: 0,
+    played: 0,
     valueCents: null,
     valueCurrency: null,
     valueSource: null,
@@ -84,5 +85,41 @@ describe('filterAndSortGames', () => {
     expect(filterAndSortGames(dated, f, 'added_asc').map((x) => x.id)).toEqual([1, 2, 3]);
     expect(filterAndSortGames(dated, f, 'year_desc').map((x) => x.title)).toEqual(['B', 'A', 'C']);
     expect(filterAndSortGames(dated, f, 'year_asc').map((x) => x.title)).toEqual(['A', 'B', 'C']);
+  });
+
+  it('filtra por estado de juego: todos, jugados y sin jugar', () => {
+    const withPlayed: GameRecord[] = [
+      base({ id: 1, title: 'Zelda', platform: 'Switch', played: 1, favorite: 1 }),
+      base({ id: 2, title: 'Mario', platform: 'Switch', played: 0, favorite: 1 }),
+      base({ id: 3, title: 'Metroid', platform: 'SNES', played: 0 }),
+    ];
+    expect(
+      filterAndSortGames(
+        withPlayed,
+        { search: '', platform: null, onlyFavorite: false, onlyDiscOnly: false, playedFilter: 'all' },
+        'added_asc'
+      ).map((x) => x.id)
+    ).toEqual([1, 2, 3]);
+    expect(
+      filterAndSortGames(
+        withPlayed,
+        { search: '', platform: null, onlyFavorite: false, onlyDiscOnly: false, playedFilter: 'played' },
+        'added_asc'
+      ).map((x) => x.title)
+    ).toEqual(['Zelda']);
+    expect(
+      filterAndSortGames(
+        withPlayed,
+        { search: '', platform: null, onlyFavorite: false, onlyDiscOnly: false, playedFilter: 'unplayed' },
+        'added_asc'
+      ).map((x) => x.title)
+    ).toEqual(['Mario', 'Metroid']);
+    expect(
+      filterAndSortGames(
+        withPlayed,
+        { search: '', platform: null, onlyFavorite: true, onlyDiscOnly: false, playedFilter: 'unplayed' },
+        'added_asc'
+      ).map((x) => x.title)
+    ).toEqual(['Mario']);
   });
 });

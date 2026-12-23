@@ -156,6 +156,7 @@ function playniteGameToRow(o: Record<string, unknown>, hiddenCount: { n: number 
     lastError: null,
     favorite,
     discOnly: 0,
+    played: 0,
   };
   return { ...row, metadataStatus: deriveMetadataStatusFromGameFields(row) };
 }
@@ -191,6 +192,7 @@ function coverLensItemToRow(item: Record<string, unknown>): NewGameInput | null 
     lastError: pickStr(item, ['lastError']),
     favorite: pickNum(item, ['favorite']) === 1 ? 1 : 0,
     discOnly: pickNum(item, ['discOnly']) === 1 ? 1 : 0,
+    played: pickNum(item, ['played']) === 1 ? 1 : 0,
   };
 
   if (meta === 'error') return { ...row, metadataStatus: 'error' };

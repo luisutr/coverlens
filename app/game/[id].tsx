@@ -30,6 +30,7 @@ import {
   initDatabase,
   setDiscOnly,
   setFavorite,
+  setPlayed,
   updateGameFull,
   updateGameMetadata,
   updateGameValueEstimate,
@@ -400,6 +401,12 @@ export default function GameDetailScreen() {
     await loadGame();
   }, [game, loadGame]);
 
+  const togglePlayed = React.useCallback(async () => {
+    if (!game) return;
+    await setPlayed(game.id, game.played === 1 ? 0 : 1);
+    await loadGame();
+  }, [game, loadGame]);
+
   if (!game) {
     return (
       <View style={styles.container}>
@@ -700,6 +707,22 @@ export default function GameDetailScreen() {
               />
               <Text style={styles.toggleLabel}>Solo disco</Text>
             </Pressable>
+            <Pressable
+              onPress={togglePlayed}
+              style={[styles.toggleBtn, game.played === 1 && styles.toggleBtnPlayed]}
+              accessibilityRole="togglebutton"
+              accessibilityLabel={game.played === 1 ? 'Marcar como sin jugar' : 'Marcar como jugado'}
+              accessibilityState={{ checked: game.played === 1 }}
+            >
+              <Ionicons
+                name={game.played === 1 ? 'checkmark-circle' : 'checkmark-circle-outline'}
+                size={20}
+                color={game.played === 1 ? '#2ecc71' : theme.colors.textDim}
+              />
+              <Text style={[styles.toggleLabel, game.played === 1 && styles.toggleLabelPlayed]}>
+                {game.played === 1 ? 'Jugado' : 'Sin jugar'}
+              </Text>
+            </Pressable>
           </View>
 
           {/* Ficha (texto) / portadas (imágenes) */}
@@ -869,13 +892,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12, paddingVertical: 9, fontSize: 13,
   },
   inputMultiline: { height: 75, textAlignVertical: 'top' },
-  toggleRow: { flexDirection: 'row', gap: 12, marginTop: 20, marginBottom: 16 },
+  toggleRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 20, marginBottom: 16 },
   toggleBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
     paddingVertical: 9, paddingHorizontal: 13, borderRadius: 10,
     backgroundColor: '#111', borderWidth: 1, borderColor: '#2a2a2a',
   },
+  toggleBtnPlayed: {
+    borderColor: '#2ecc71',
+    backgroundColor: 'rgba(46,204,113,0.14)',
+  },
   toggleLabel: { color: theme.colors.textLight, fontSize: 13 },
+  toggleLabelPlayed: { color: '#2ecc71', fontWeight: '600' },
   actionBtnRow: {
     flexDirection: 'row',
     gap: 10,

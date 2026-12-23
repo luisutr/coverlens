@@ -11,12 +11,15 @@ export type CatalogSort =
   | 'rating_desc'
   | 'value_desc';
 
+export type PlayedFilter = 'all' | 'played' | 'unplayed';
+
 export type CatalogFilters = {
   search: string;
   /** Cadena exacta (tras trim) tal como en el catálogo; null = todas las plataformas */
   platform: string | null;
   onlyFavorite: boolean;
   onlyDiscOnly: boolean;
+  playedFilter?: PlayedFilter;
 };
 
 function compareTitle(a: GameRecord, b: GameRecord): number {
@@ -52,6 +55,8 @@ export function filterAndSortGames(
   }
   if (filters.onlyFavorite) list = list.filter((g) => g.favorite === 1);
   if (filters.onlyDiscOnly) list = list.filter((g) => g.discOnly === 1);
+  if (filters.playedFilter === 'played') list = list.filter((g) => g.played === 1);
+  else if (filters.playedFilter === 'unplayed') list = list.filter((g) => g.played !== 1);
 
   const nullLast = (va: number | null | undefined, vb: number | null | undefined): number => {
     if (va == null && vb == null) return 0;

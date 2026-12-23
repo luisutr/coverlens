@@ -62,6 +62,16 @@ function CatalogSlideCardInner({
         {showInteractive ? (
           <>
             <HeartBurstOverlay trigger={heartTrigger} favorited={heartBurstFavorited} />
+            <View style={[styles.playedBadge, game.played === 1 && styles.playedBadgeOn]}>
+              <Ionicons
+                name={game.played === 1 ? 'checkmark-circle' : 'time-outline'}
+                size={14}
+                color={game.played === 1 ? '#2ecc71' : theme.colors.textDim}
+              />
+              <Text style={[styles.playedBadgeText, game.played === 1 && styles.playedBadgeTextOn]}>
+                {game.played === 1 ? 'Jugado' : 'Sin jugar'}
+              </Text>
+            </View>
             {game.favorite === 1 ? (
               <View style={styles.favBadge}>
                 <Ionicons name="heart" size={16} color="#ff4268" />
@@ -151,6 +161,31 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.55)',
     borderRadius: 14,
     padding: 6,
+  },
+  playedBadge: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    backgroundColor: 'rgba(0,0,0,0.68)',
+    borderRadius: 14,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  playedBadgeOn: {
+    borderColor: 'rgba(46,204,113,0.45)',
+  },
+  playedBadgeText: {
+    color: theme.colors.textDim,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  playedBadgeTextOn: {
+    color: '#2ecc71',
   },
   title: {
     color: theme.colors.textLight,

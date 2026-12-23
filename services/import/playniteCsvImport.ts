@@ -210,6 +210,7 @@ export function parsePlayniteLibraryExporterCsv(text: string): { rows: NewGameIn
       lastError: null,
       favorite,
       discOnly: 0,
+      played: 0,
     };
     rows.push({ ...row, metadataStatus: deriveMetadataStatusFromGameFields(row) });
   }

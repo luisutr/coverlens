@@ -2,7 +2,7 @@
   "expo": {
     "name": "CoverLens",
     "slug": "coverlens",
-    "version": "1.0.6",
+    "version": "1.0.7",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "coverlens",

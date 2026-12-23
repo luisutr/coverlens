@@ -47,6 +47,7 @@ export default function EscanerScreen() {
   const [lastBarcode, setLastBarcode] = React.useState<string | null>(null);
   const [discOnly, setDiscOnly] = React.useState(false);
   const [favorite, setFavorite] = React.useState(false);
+  const [played, setPlayed] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [scannerEnabled, setScannerEnabled] = React.useState(true);
   const [permission, requestPermission] = useCameraPermissions();
@@ -64,6 +65,7 @@ export default function EscanerScreen() {
   const [batchImportedIds, setBatchImportedIds] = React.useState<number[]>([]);
   const [batchFavorite, setBatchFavorite] = React.useState(false);
   const [batchDiscOnly, setBatchDiscOnly] = React.useState(false);
+  const [batchPlayed, setBatchPlayed] = React.useState(false);
   const [batchSkipDuplicates, setBatchSkipDuplicates] = React.useState(true);
 
   // Estado para modal "juego no encontrado por barcode"
@@ -160,6 +162,7 @@ export default function EscanerScreen() {
           lastError: resolved.error ?? null,
           favorite: favorite ? 1 : 0,
           discOnly: discOnly ? 1 : 0,
+          played: played ? 1 : 0,
           valueCents: resolved.valueCents ?? null,
           valueCurrency: resolved.valueCurrency ?? null,
           valueSource: resolved.valueSource ?? null,
@@ -179,7 +182,7 @@ export default function EscanerScreen() {
         setSaving(false);
       }
     },
-    [discOnly, favorite, router]
+    [discOnly, favorite, played, router]
   );
 
   const onConfirmBarcodeFix = React.useCallback(() => {
@@ -267,7 +270,7 @@ export default function EscanerScreen() {
         headerImageUrl: resolved.headerImageUrl ?? null,
         metadataStatus: resolved.status, metadataSource: resolved.source,
         lastError: resolved.error ?? null,
-        favorite: favorite ? 1 : 0, discOnly: discOnly ? 1 : 0,
+        favorite: favorite ? 1 : 0, discOnly: discOnly ? 1 : 0, played: played ? 1 : 0,
         valueCents: resolved.valueCents ?? null,
         valueCurrency: resolved.valueCurrency ?? null,
         valueSource: resolved.valueSource ?? null,
@@ -284,7 +287,7 @@ export default function EscanerScreen() {
     } finally {
       setSaving(false);
     }
-  }, [discOnly, favorite, notFoundBarcode, notFoundPlatform, notFoundTitle, router]);
+  }, [discOnly, favorite, notFoundBarcode, notFoundPlatform, notFoundTitle, played, router]);
 
   // ─── LOTE IA ──────────────────────────────────────────────────────────────────
   const onPickShelfPhoto = React.useCallback(async () => {
@@ -423,6 +426,7 @@ export default function EscanerScreen() {
         platform: item.platform,
         favorite: batchFavorite ? 1 as const : 0 as const,
         discOnly: batchDiscOnly ? 1 as const : 0 as const,
+        played: batchPlayed ? 1 as const : 0 as const,
         metadataStatus: 'pending' as const,
         metadataSource: 'import:shelf_batch',
       }));
@@ -443,7 +447,7 @@ export default function EscanerScreen() {
     } finally {
       setBatchImporting(false);
     }
-  }, [parsedItems, batchFavorite, batchDiscOnly, batchSkipDuplicates]);
+  }, [parsedItems, batchFavorite, batchDiscOnly, batchPlayed, batchSkipDuplicates]);
 
   const onResolveBatchMetadata = React.useCallback(async () => {
     if (batchImportedIds.length === 0) return;
@@ -555,7 +559,7 @@ export default function EscanerScreen() {
         headerImageUrl: resolved.headerImageUrl ?? null,
         metadataStatus: resolved.status, metadataSource: resolved.source,
         lastError: resolved.error ?? null,
-        favorite: favorite ? 1 : 0, discOnly: discOnly ? 1 : 0,
+        favorite: favorite ? 1 : 0, discOnly: discOnly ? 1 : 0, played: played ? 1 : 0,
         valueCents: resolved.valueCents ?? null,
         valueCurrency: resolved.valueCurrency ?? null,
         valueSource: resolved.valueSource ?? null,
@@ -573,7 +577,7 @@ export default function EscanerScreen() {
     } finally {
       setSaving(false);
     }
-  }, [discOnly, favorite, rawTitle, router]);
+  }, [discOnly, favorite, played, rawTitle, router]);
 
   // ─── RENDER ──────────────────────────────────────────────────────────────────
   return (
@@ -788,6 +792,15 @@ export default function EscanerScreen() {
           accessibilityLabel="Marcar como favorito"
         />
       </View>
+      <View style={styles.row}>
+        <Text style={styles.rowLabel}>Jugado</Text>
+        <Switch
+          value={played}
+          onValueChange={setPlayed}
+          trackColor={{ true: '#2ecc71' }}
+          accessibilityLabel="Marcar como jugado"
+        />
+      </View>
 
       {/* Modal — juego no encontrado por barcode */}
       <Modal visible={notFoundModal} transparent animationType="slide" onRequestClose={() => { setNotFoundModal(false); scanLockRef.current = false; setScannerEnabled(true); }}>
@@ -977,6 +990,14 @@ export default function EscanerScreen() {
                         value={batchFavorite}
                         onValueChange={setBatchFavorite}
                         trackColor={{ true: '#ff4268' }}
+                      />
+                    </View>
+                    <View style={styles.batchToggleRow}>
+                      <Text style={styles.batchToggleLabel}>Jugado</Text>
+                      <Switch
+                        value={batchPlayed}
+                        onValueChange={setBatchPlayed}
+                        trackColor={{ true: '#2ecc71' }}
                       />
                     </View>
                     <View style={styles.batchToggleRow}>
